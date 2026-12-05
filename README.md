@@ -9,6 +9,13 @@ A collaborative software development project focused on teamwork, coding, and Gi
 - **Chosen Feature:** Landing Page
 
 
+<<<<<<< HEAD
 ### Selim Ahmetoğlu
 - **Role:** Developer
 - **Chosen Feature:** FAQ Management
+=======
+
+### Mohamad Afifi
+- **Role:** Team Leader & Project Coordinator
+- **Chosen Feature:** Team Dashboard
+>>>>>>> origin/mohamad-section
