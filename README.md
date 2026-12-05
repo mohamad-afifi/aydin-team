@@ -7,3 +7,9 @@ A collaborative software development project focused on teamwork, coding, and Gi
 ### Abdullah F.
 - **Role:** Code Writing
 - **Chosen Feature:** Landing Page
+
+
+
+### Mohamad Afifi
+- **Role:** Team Leader & Project Coordinator
+- **Chosen Feature:** Team Dashboard
