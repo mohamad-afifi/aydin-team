@@ -12,3 +12,8 @@ A collaborative software development project focused on teamwork, coding, and Gi
 ### Ahmed Abdullah
 - **Role:** Backend Developer
 - **Chosen Feature:** User Authentication
+
+
+### Mohamad Afifi
+- **Role:** Team Leader & Project Coordinator
+- **Chosen Feature:** Team Dashboard
