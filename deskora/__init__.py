@@ -32,7 +32,7 @@ def create_app(config_name: str | None = None, test_config: dict | None = None) 
         else:
             db = get_db()
             g.user = db.execute(
-                "SELECT id, full_name, email, role, department, created_at FROM users WHERE id = ?",
+                "SELECT id, full_name, email, role, department, company_id, created_at FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
 

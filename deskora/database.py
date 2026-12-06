@@ -25,13 +25,54 @@ def close_db(e=None) -> None:
         db.close()
 
 
+def _ensure_column(db: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    """Safely add a missing column to an existing SQLite table."""
+    existing_cols = {
+        row["name"] for row in db.execute(f"PRAGMA table_info({table})").fetchall()
+    }
+    if column not in existing_cols:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 def init_db() -> None:
-    """Create database tables from schema.sql."""
+    """Create database tables from schema.sql and apply safe column migrations."""
     db = get_db()
     schema_path = Path(__file__).resolve().parent / "schema.sql"
     with open(schema_path, "r", encoding="utf-8") as f:
         db.executescript(f.read())
+    _ensure_column(db, "users", "company_id", "TEXT NOT NULL DEFAULT 'deskora'")
+    _ensure_column(db, "tickets", "company_id", "TEXT NOT NULL DEFAULT 'deskora'")
+    _ensure_column(db, "ticket_comments", "updated_at", "TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_tickets_company ON tickets (company_id)")
     db.commit()
+
+
+def get_public_ticket_comments(db: sqlite3.Connection, ticket_id: int):
+    """Return only customer-visible comments (never internal notes) in chronological order."""
+    return db.execute(
+        """
+        SELECT id, ticket_id, author_id, author_name, author_role, body, created_at, updated_at
+        FROM ticket_comments
+        WHERE ticket_id = ? AND is_internal = 0
+        ORDER BY created_at ASC, id ASC
+        """,
+        (ticket_id,),
+    ).fetchall()
+
+
+def get_internal_notes(db: sqlite3.Connection, ticket_id: int, company_id: str):
+    """Return internal team notes scoped to a ticket and company in chronological order."""
+    return db.execute(
+        """
+        SELECT tc.id, tc.ticket_id, tc.author_id, tc.author_name, tc.author_role,
+               tc.body, tc.is_internal, tc.created_at, tc.updated_at
+        FROM ticket_comments tc
+        INNER JOIN tickets t ON tc.ticket_id = t.id
+        WHERE tc.ticket_id = ? AND tc.is_internal = 1 AND t.company_id = ?
+        ORDER BY tc.created_at ASC, tc.id ASC
+        """,
+        (ticket_id, company_id),
+    ).fetchall()
 
 
 def generate_order_code(db: sqlite3.Connection) -> str:

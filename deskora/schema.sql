@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'agent', 'admin')),
     department TEXT DEFAULT 'General',
+    company_id TEXT NOT NULL DEFAULT 'deskora',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS tickets (
     subject TEXT NOT NULL,
     description TEXT NOT NULL,
     assigned_to INTEGER,
+    company_id TEXT NOT NULL DEFAULT 'deskora',
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (customer_id) REFERENCES users (id) ON DELETE SET NULL,
@@ -58,6 +60,7 @@ CREATE TABLE IF NOT EXISTS ticket_comments (
     body TEXT NOT NULL,
     is_internal INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT,
     FOREIGN KEY (ticket_id) REFERENCES tickets (id) ON DELETE CASCADE,
     FOREIGN KEY (author_id) REFERENCES users (id) ON DELETE SET NULL
 );
@@ -78,4 +81,5 @@ CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);
 CREATE INDEX IF NOT EXISTS idx_orders_code ON orders (order_code);
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets (status);
 CREATE INDEX IF NOT EXISTS idx_tickets_code ON tickets (ticket_code);
+CREATE INDEX IF NOT EXISTS idx_ticket_comments_ticket_internal ON ticket_comments (ticket_id, is_internal);
 CREATE INDEX IF NOT EXISTS idx_faqs_category ON faqs (category);
