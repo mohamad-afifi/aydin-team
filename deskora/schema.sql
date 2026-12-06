@@ -76,6 +76,10 @@ CREATE TABLE IF NOT EXISTS faqs (
 
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);
 CREATE INDEX IF NOT EXISTS idx_orders_code ON orders (order_code);
+CREATE INDEX IF NOT EXISTS idx_orders_assigned ON orders (assigned_to);
+CREATE INDEX IF NOT EXISTS idx_orders_created ON orders (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets (status);
 CREATE INDEX IF NOT EXISTS idx_tickets_code ON tickets (ticket_code);
+CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets (assigned_to);
+CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_faqs_category ON faqs (category);

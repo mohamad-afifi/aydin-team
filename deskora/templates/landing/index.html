@@ -478,7 +478,7 @@
         <div class="lp-faq-meta">
           <a class="btn btn-secondary btn-sm" href="{{ url_for('faq.list_faqs') }}">View All {{ stats.faq_count }} FAQs &rarr;</a>
           {% if current_user and current_user['role'] in ('agent', 'admin') %}
-            <a class="btn btn-ghost btn-sm" href="{{ url_for('faq.manage_faqs') }}">Manage FAQs</a>
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('faq.manage') }}">Manage FAQs</a>
           {% endif %}
         </div>
       </div>

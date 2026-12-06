@@ -15,6 +15,7 @@
 
 <div class="subnav">
   <a class="active" href="{{ url_for('dashboard.overview') }}">Overview</a>
+  <a href="{{ url_for('inbox.index') }}">Unified Inbox ({{ metrics.total_orders + metrics.total_tickets }})</a>
   <a href="{{ url_for('dashboard.orders_list') }}">Customer Orders ({{ metrics.total_orders }})</a>
   <a href="{{ url_for('dashboard.tickets_list') }}">Problems &amp; Tickets ({{ metrics.total_tickets }})</a>
   <a href="{{ url_for('faq.manage') }}">FAQ Management ({{ metrics.faq_count }})</a>

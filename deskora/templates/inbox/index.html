@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}Unified Inbox - {{ app_name }}{% endblock %}
+
+{% macro type_badge(t) -%}
+  {% if t == 'order' %}<span class="type-badge type-order">Order</span>{% else %}<span class="type-badge type-ticket">Problem</span>{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Unified Support Inbox</h1>
+    <p>Every customer order and reported problem in one workspace. Triage, assign, and resolve.</p>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <a class="btn btn-secondary" href="{{ url_for('landing.submit_order') }}">+ New Order</a>
+    <a class="btn btn-primary" href="{{ url_for('landing.report_problem') }}">+ Log Problem</a>
+  </div>
+</div>
+
+<div class="subnav">
+  <a href="{{ url_for('dashboard.overview') }}">Overview</a>
+  <a class="active" href="{{ url_for('inbox.index') }}">Unified Inbox</a>
+  <a href="{{ url_for('dashboard.orders_list') }}">Customer Orders</a>
+  <a href="{{ url_for('dashboard.tickets_list') }}">Problems &amp; Tickets</a>
+  <a href="{{ url_for('faq.manage') }}">FAQ Management</a>
+</div>
+
+{% if error %}
+  <div class="card inbox-error" role="alert">
+    <h2 class="card-title">Inbox unavailable</h2>
+    <p class="muted">{{ error }}</p>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('inbox.index') }}">Retry</a>
+  </div>
+{% else %}
+
+<section class="inbox-stats" aria-label="Inbox summary">
+  <a class="stat-card stat-link" href="{{ url_for('inbox.index') }}">
+    <div class="stat-label">Total Requests</div>
+    <div class="stat-value" data-stat="total">{{ summary.total }}</div>
+    <div class="stat-sub">{{ summary.orders }} orders &middot; {{ summary.tickets }} problems</div>
+  </a>
+  <div class="stat-card">
+    <div class="stat-label">Open Requests</div>
+    <div class="stat-value" data-stat="open">{{ summary.open }}</div>
+    <div class="stat-sub">Pending, processing, open, in progress</div>
+  </div>
+  <a class="stat-card stat-link" href="{{ url_for('inbox.index', assignment='unassigned') }}">
+    <div class="stat-label">Unassigned</div>
+    <div class="stat-value" data-stat="unassigned">{{ summary.unassigned }}</div>
+    <div class="stat-sub">Open requests with no owner</div>
+  </a>
+  <div class="stat-card stat-accent-danger">
+    <div class="stat-label">High Priority</div>
+    <div class="stat-value" data-stat="high_priority">{{ summary.high_priority }}</div>
+    <div class="stat-sub">Open &amp; marked high or urgent</div>
+  </div>
+  <div class="stat-card stat-accent-success">
+    <div class="stat-label">Resolved</div>
+    <div class="stat-value" data-stat="resolved">{{ summary.resolved }}</div>
+    <div class="stat-sub">Completed, resolved, or closed</div>
+  </div>
+</section>
+
+<nav class="inbox-tabs" aria-label="Inbox views">
+  {% for v in views %}
+    <a class="{% if v.active %}active{% endif %}" href="{{ v.url }}">{{ v.label }}</a>
+  {% endfor %}
+</nav>
+
+<form method="get" action="{{ url_for('inbox.index') }}" class="filter-bar inbox-filters" data-inbox-filters>
+  <input type="search" name="q" class="form-control inbox-search" value="{{ filters.q }}"
+         placeholder="Search reference, customer, email, subject, product..." aria-label="Search requests" />
+  <select name="type" class="form-control" aria-label="Request type">
+    <option value="">All types</option>
+    <option value="order" {% if filters.type == 'order' %}selected{% endif %}>Orders</option>
+    <option value="ticket" {% if filters.type == 'ticket' %}selected{% endif %}>Problems</option>
+  </select>
+  <select name="status" class="form-control" aria-label="Status">
+    <option value="">All statuses</option>
+    <optgroup label="Order statuses">
+      {% for s in order_statuses %}
+        <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s.replace('_', ' ')|capitalize }}</option>
+      {% endfor %}
+    </optgroup>
+    <optgroup label="Problem statuses">
+      {% for s in ticket_statuses %}
+        <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s.replace('_', ' ')|capitalize }}</option>
+      {% endfor %}
+    </optgroup>
+  </select>
+  <select name="priority" class="form-control" aria-label="Priority">
+    <option value="">All priorities</option>
+    {% for p in priorities %}
+      <option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+    {% endfor %}
+  </select>
+  <select name="agent" class="form-control" aria-label="Assigned agent">
+    <option value="">Any agent</option>
+    {% for m in staff %}
+      <option value="{{ m['id'] }}" {% if filters.agent == m['id'] %}selected{% endif %}>{{ m['full_name'] }}</option>
+    {% endfor %}
+  </select>
+  <select name="assignment" class="form-control" aria-label="Assignment state">
+    <option value="">Assigned &amp; unassigned</option>
+    <option value="assigned" {% if filters.assignment == 'assigned' %}selected{% endif %}>Assigned only</option>
+    <option value="unassigned" {% if filters.assignment == 'unassigned' %}selected{% endif %}>Unassigned only</option>
+  </select>
+  <select name="sort" class="form-control" aria-label="Sort order">
+    {% for key, opt in sort_options.items() %}
+      <option value="{{ key }}" {% if filters.sort == key %}selected{% endif %}>Sort: {{ opt[0] }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-primary">Apply</button>
+  {% if filters.is_filtered or filters.sort != 'newest' %}
+    <a class="btn btn-ghost" href="{{ url_for('inbox.index') }}">Reset filters</a>
+  {% endif %}
+</form>
+
+<div class="card inbox-card" data-inbox-results>
+  <div class="inbox-loading" aria-live="polite">
+    <span class="spinner" aria-hidden="true"></span> Loading requests&hellip;
+  </div>
+
+  <div class="inbox-meta">
+    <span>
+      {% if page.total %}Showing <strong>{{ page.start }}&ndash;{{ page.end }}</strong> of <strong>{{ page.total }}</strong> requests{% else %}0 requests{% endif %}
+      {% if filters.q %} matching &ldquo;<strong>{{ filters.q }}</strong>&rdquo;{% endif %}
+    </span>
+    <span class="muted">Sorted by <strong>{{ sort_options[filters.sort][0] }}</strong></span>
+  </div>
+
+  {% if page.items %}
+    <div class="table-wrap">
+      <table class="inbox-table">
+        <thead>
+          <tr>
+            <th>Reference</th>
+            <th>Type</th>
+            <th>Customer</th>
+            <th>Subject / Product</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Assigned Agent</th>
+            <th>Submitted</th>
+            <th><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in page.items %}
+            {% set detail_url = url_for('inbox.detail', request_type=r.request_type, request_id=r.id, back=current_url) %}
+            <tr class="inbox-row priority-row-{{ r.priority }}">
+              <td data-label="Reference"><a class="code-pill" href="{{ detail_url }}">{{ r.reference_code }}</a></td>
+              <td data-label="Type">{{ type_badge(r.request_type) }}</td>
+              <td data-label="Customer">
+                <strong>{{ r.customer_name }}</strong><br />
+                <span class="muted small">{{ r.customer_email }}</span>
+              </td>
+              <td data-label="Subject">
+                {{ r.subject }}
+                {% if r.request_type == 'ticket' %}<br /><span class="muted small">{{ r.product }}</span>{% endif %}
+              </td>
+              <td data-label="Priority"><span class="badge badge-{{ r.priority }}">{{ r.priority }}</span></td>
+              <td data-label="Status"><span class="badge badge-{{ r.status }}">{{ r.status.replace('_', ' ') }}</span></td>
+              <td data-label="Agent">
+                {% if r.assignee_name %}{{ r.assignee_name }}{% else %}<span class="unassigned">Unassigned</span>{% endif %}
+              </td>
+              <td data-label="Submitted"><span class="small">{{ r.created_at }}</span></td>
+              <td class="row-actions">
+                <a class="btn btn-secondary btn-sm" href="{{ detail_url }}">Open</a>
+                {% if r.assigned_to != current_user['id'] %}
+                  <form method="post" action="{{ url_for('inbox.assign_to_me', request_type=r.request_type, request_id=r.id) }}">
+                    <input type="hidden" name="back" value="{{ current_url }}" />
+                    <button type="submit" class="btn btn-ghost btn-sm" title="Assign {{ r.reference_code }} to me">Assign to me</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page.pages > 1 %}
+      <nav class="pagination" aria-label="Inbox pages">
+        {% if page.page > 1 %}
+          <a class="btn btn-secondary btn-sm" href="{{ url_for('inbox.index', **filters.to_params(page=page.page - 1)) }}">&larr; Previous</a>
+        {% endif %}
+        <span class="muted">Page {{ page.page }} of {{ page.pages }}</span>
+        {% if page.page < page.pages %}
+          <a class="btn btn-secondary btn-sm" href="{{ url_for('inbox.index', **filters.to_params(page=page.page + 1)) }}">Next &rarr;</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  {% elif summary.total == 0 %}
+    <div class="empty-state">
+      <h3>Your inbox is empty</h3>
+      <p>New orders and reported problems will appear here as soon as customers submit them.</p>
+    </div>
+  {% elif filters.q %}
+    <div class="empty-state">
+      <h3>No results for &ldquo;{{ filters.q }}&rdquo;</h3>
+      <p>Try a reference code (e.g. ORD-1001), customer name, email, or subject.</p>
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('inbox.index') }}">Clear search &amp; filters</a>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No requests match these filters</h3>
+      <p>Adjust or reset the filters to see more requests.</p>
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('inbox.index') }}">Reset filters</a>
+    </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
