@@ -9,11 +9,7 @@
 <body>
   <header class="navbar">
     <div class="container navbar-inner">
-      <a href="{{ url_for('landing.index') }}" class="brand">
-        <span class="brand-mark">D</span>
-        <span>{{ app_name }}</span>
-        <span class="brand-tag">v{{ app_version }}</span>
-      </a>
+      <a href="{{ url_for('landing.index') }}" class="brand" aria-label="deskora home">deskora</a>
 
       <nav class="nav-links" aria-label="Main navigation">
         <a class="nav-link {% if request.endpoint == 'landing.index' %}active{% endif %}" href="{{ url_for('landing.index') }}">Home</a>
@@ -27,6 +23,7 @@
       </nav>
 
       <div class="nav-actions">
+        <button type="button" id="theme-toggle-btn" class="theme-toggle" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">☾</button>
         {% if current_user %}
           <a class="btn btn-ghost btn-sm" href="{{ url_for('auth.profile') }}">{{ current_user['full_name'] }} ({{ current_user['role'] }})</a>
           <form method="post" action="{{ url_for('auth.logout') }}" style="display:inline;">
@@ -61,11 +58,11 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <div><strong>{{ app_name }} Support System</strong> &mdash; Built by Aydin Team (Version 0)</div>
+      <div>&copy; DESKORA Support</div>
       <div>
-        <a href="{{ url_for('api.health') }}">API Health</a> &middot;
-        <a href="{{ url_for('api.stats') }}">API Stats</a> &middot;
-        <a href="{{ url_for('faq.list_faqs') }}">Help Center</a>
+        <a href="{{ url_for('landing.track') }}">Track an order</a> &middot;
+        <a href="{{ url_for('faq.list_faqs') }}">Help center</a> &middot;
+        <a href="{{ url_for('api.health') }}">System status</a>
       </div>
     </div>
   </footer>
