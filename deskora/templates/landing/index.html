@@ -1,135 +1,529 @@
 {% extends "base.html" %}
-{% block title %}{{ app_name }} &mdash; Customer Orders &amp; Support{% endblock %}
+{% block title %}{{ app_name }} &mdash; Customer Orders &amp; Support Hub{% endblock %}
+{% block body_class %}landing-page{% endblock %}
+{% block head_extra %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}" />
+{% endblock %}
 
 {% block content %}
-<section class="hero">
-  <div class="hero-grid">
-    <div>
-      <span class="hero-badge">DESKORA Customer Support</span>
-      <h1>Orders, questions, and updates in one calm space.</h1>
-      <p>
-        Place a new order, report a problem, track live progress with your reference code,
-        and stay updated directly from the DESKORA support team.
+<section class="lp-hero">
+  <div class="lp-container">
+    <div class="lp-hero-grid">
+      <div>
+        <div class="lp-eyebrow">
+          <span class="lp-pulse-dot" aria-hidden="true"></span>
+          <span>DESKORA Customer Operations &amp; Support</span>
+        </div>
+
+        <h1 class="lp-hero-title">
+          Orders, questions, and <span class="lp-hero-highlight">faster support</span> in one calm desk.
+        </h1>
+
+        <p class="lp-hero-subtitle">
+          Submit service or product orders, report issues linked directly to your order ID, and track live progress with your reference code—designed for clarity between customers and support teams.
+        </p>
+
+        <div class="lp-hero-actions">
+          <a class="btn btn-primary btn-lg" href="{{ url_for('landing.submit_order') }}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span>Place a Customer Order</span>
+          </a>
+          <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.report_problem') }}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span>Report a Problem</span>
+          </a>
+          {% if current_user and current_user['role'] in ('agent', 'admin') %}
+            <a class="btn btn-ghost btn-lg" href="{{ url_for('dashboard.overview') }}">Open Team Dashboard &rarr;</a>
+          {% endif %}
+        </div>
+
+        <div class="lp-track-box">
+          <form class="lp-track-form" method="get" action="{{ url_for('landing.track') }}">
+            <label for="hero-track-code" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Tracking Reference Code</label>
+            <div class="lp-track-input-wrap">
+              <span class="lp-track-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              </span>
+              <input
+                id="hero-track-code"
+                name="code"
+                type="text"
+                class="lp-track-input"
+                placeholder="Track by code (e.g., ORD-1001 or TCK-2001)"
+                autocomplete="off"
+              />
+            </div>
+            <button type="submit" class="btn btn-primary">Track Status</button>
+          </form>
+          <div class="lp-track-samples">
+            <span>Quick demo codes:</span>
+            <button type="button" class="lp-sample-chip" data-sample-code="ORD-1001">ORD-1001</button>
+            <button type="button" class="lp-sample-chip" data-sample-code="TCK-2001">TCK-2001</button>
+            <a href="{{ url_for('landing.track') }}" style="margin-left:auto;font-weight:600;">Full Tracker &rarr;</a>
+          </div>
+        </div>
+
+        <div class="lp-trust-list">
+          <span class="lp-trust-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            No account needed to submit
+          </span>
+          <span class="lp-trust-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            Instant ORD &amp; TCK tracking codes
+          </span>
+          <span class="lp-trust-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            1-hour Urgent response SLA
+          </span>
+        </div>
+      </div>
+
+      <div class="lp-preview-wrap">
+        <div class="lp-preview-card" aria-label="DESKORA workspace preview">
+          <div class="lp-preview-topbar">
+            <div class="lp-window-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="lp-preview-title">DESKORA Service Desk</div>
+            <div class="lp-status-pill">Live Overview</div>
+          </div>
+
+          <div class="lp-preview-tabs" role="tablist" aria-label="Preview modes">
+            <button type="button" class="lp-preview-tab active" role="tab" aria-selected="true" data-preview-tab="tracking">Live Tracking</button>
+            <button type="button" class="lp-preview-tab" role="tab" aria-selected="false" data-preview-tab="queue">Support Queue</button>
+            <button type="button" class="lp-preview-tab" role="tab" aria-selected="false" data-preview-tab="faq">Help Center</button>
+          </div>
+
+          <div class="lp-preview-body">
+            <div class="lp-preview-panel active" data-preview-panel="tracking">
+              <div class="lp-mock-header">
+                <div>
+                  <span class="code-pill">TCK-2001</span>
+                  <h3>Email notification relay delay on workspace</h3>
+                </div>
+                <span class="badge badge-in_progress">In Progress</span>
+              </div>
+
+              <div class="lp-stepper" aria-label="Ticket lifecycle">
+                <div class="lp-step-node done">1. Logged</div>
+                <div class="lp-step-node done">2. Linked ORD</div>
+                <div class="lp-step-node current">3. Investigating</div>
+                <div class="lp-step-node">4. Resolved</div>
+              </div>
+
+              <div class="lp-mock-reply">
+                <div class="lp-mock-reply-meta">
+                  <strong>Ahmed Abdullah &middot; Support Agent</strong>
+                  <span>Linked to ORD-1001</span>
+                </div>
+                <p>Hi Layla, we are reviewing your account and linking order ORD-1001 now to complete verification.</p>
+              </div>
+
+              <div class="lp-preview-footer">
+                <span>Public updates synced in real time</span>
+                <a href="{{ url_for('landing.track', code='TCK-2001') }}" style="font-weight:700;">Inspect TCK-2001 &rarr;</a>
+              </div>
+            </div>
+
+            <div class="lp-preview-panel" data-preview-panel="queue">
+              <div class="lp-mock-header">
+                <div>
+                  <span class="badge badge-medium">Unified Queue</span>
+                  <h3>Orders &amp; Tickets Operations</h3>
+                </div>
+                <span class="code-pill">{{ stats.total_orders + stats.active_tickets }} Active Items</span>
+              </div>
+
+              <div class="lp-queue-list">
+                <div class="lp-queue-row">
+                  <div class="lp-queue-row-main">
+                    <div class="lp-queue-row-title"><span class="code-pill">ORD-1001</span> Enterprise Support Package</div>
+                    <div class="lp-queue-row-sub">Assigned to Mohamad Afifi &middot; Priority: High</div>
+                  </div>
+                  <span class="badge badge-processing">Processing</span>
+                </div>
+                <div class="lp-queue-row">
+                  <div class="lp-queue-row-main">
+                    <div class="lp-queue-row-title"><span class="code-pill">TCK-2002</span> Delivery address update needed</div>
+                    <div class="lp-queue-row-sub">Linked to ORD-1002 &middot; Priority: Urgent</div>
+                  </div>
+                  <span class="badge badge-urgent">Urgent</span>
+                </div>
+                <div class="lp-queue-row">
+                  <div class="lp-queue-row-main">
+                    <div class="lp-queue-row-title"><span class="code-pill">TCK-2004</span> Question about tracking updates</div>
+                    <div class="lp-queue-row-sub">Handled by Selim Ahmetoglu &middot; Priority: Low</div>
+                  </div>
+                  <span class="badge badge-resolved">Resolved</span>
+                </div>
+              </div>
+
+              <div class="lp-preview-footer">
+                <span>Role-based triage &amp; internal team notes</span>
+                {% if current_user and current_user['role'] in ('agent', 'admin') %}
+                  <a href="{{ url_for('dashboard.overview') }}" style="font-weight:700;">Open Dashboard &rarr;</a>
+                {% else %}
+                  <a href="{{ url_for('auth.login') }}" style="font-weight:700;">Team Sign In &rarr;</a>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="lp-preview-panel" data-preview-panel="faq">
+              <div class="lp-mock-header">
+                <div>
+                  <span class="badge badge-completed">Self-Service</span>
+                  <h3>Published Knowledge Base</h3>
+                </div>
+                <span class="code-pill">{{ stats.faq_count }} Articles</span>
+              </div>
+
+              <div class="lp-queue-list">
+                {% for faq in featured_faqs %}
+                  <div class="lp-queue-row">
+                    <div class="lp-queue-row-main">
+                      <div class="lp-queue-row-title">{{ faq['question'] }}</div>
+                      <div class="lp-queue-row-sub">Category: {{ faq['category'] }}</div>
+                    </div>
+                    <span class="badge badge-low">FAQ</span>
+                  </div>
+                {% else %}
+                  <div class="lp-queue-row">
+                    <div class="lp-queue-row-main">
+                      <div class="lp-queue-row-title">Self-service guides ready for your team</div>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+
+              <div class="lp-preview-footer">
+                <span>Instant answers reduce repeat tickets</span>
+                <a href="{{ url_for('faq.list_faqs') }}" style="font-weight:700;">Browse Help Center &rarr;</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="lp-metrics-band" aria-label="Live platform metrics">
+  <div class="lp-container">
+    <div class="lp-metrics-grid">
+      <div class="lp-metric-card">
+        <div class="lp-metric-icon pine" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        </div>
+        <div>
+          <div class="lp-metric-value">{{ stats.total_orders }}</div>
+          <div class="lp-metric-label">Orders Received</div>
+          <div class="lp-metric-sub">Tracked with live status updates</div>
+        </div>
+      </div>
+
+      <div class="lp-metric-card">
+        <div class="lp-metric-icon terracotta" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+        </div>
+        <div>
+          <div class="lp-metric-value">{{ stats.active_tickets }}</div>
+          <div class="lp-metric-label">Active Problems</div>
+          <div class="lp-metric-sub">Currently handled by support</div>
+        </div>
+      </div>
+
+      <div class="lp-metric-card">
+        <div class="lp-metric-icon sage" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        </div>
+        <div>
+          <div class="lp-metric-value">{{ stats.resolved_tickets }}</div>
+          <div class="lp-metric-label">Resolved Tickets</div>
+          <div class="lp-metric-sub">Closed with documented solutions</div>
+        </div>
+      </div>
+
+      <div class="lp-metric-card">
+        <div class="lp-metric-icon teal" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        </div>
+        <div>
+          <div class="lp-metric-value">{{ stats.faq_count }}</div>
+          <div class="lp-metric-label">Help Articles</div>
+          <div class="lp-metric-sub">Self-service FAQ answers</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="lp-section">
+  <div class="lp-container">
+    <div class="lp-section-header centered">
+      <div class="lp-kicker">Unified Support Platform</div>
+      <h2 class="lp-section-title">Everything required to run customer orders and issue resolution</h2>
+      <p class="lp-section-desc">
+        Built around clear accountability from intake to resolution—giving customers instant visibility and support teams one calm, organized workspace.
       </p>
-      <div class="hero-actions">
+    </div>
+
+    <div class="lp-pillars-grid">
+      <article class="lp-pillar-card">
+        <div>
+          <div class="lp-pillar-top">
+            <div class="lp-pillar-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M9 14l2 2 4-4"/></svg>
+            </div>
+            <span class="code-pill">ORD-xxxx</span>
+          </div>
+          <h3>Structured Order Intake</h3>
+          <p>
+            Capture product or service orders with quantity, urgency, and delivery notes directly into the operations queue without manual email threads.
+          </p>
+          <ul class="lp-check-list">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Instant unique <code>ORD-xxxx</code> tracking reference
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Priority tagging from Low to Urgent
+            </li>
+          </ul>
+        </div>
+        <div class="lp-pillar-footer">
+          <span class="muted" style="font-size:0.84rem;">Open to guests &amp; signed-in customers</span>
+          <a class="lp-link-arrow" href="{{ url_for('landing.submit_order') }}">Go to Order Form &rarr;</a>
+        </div>
+      </article>
+
+      <article class="lp-pillar-card">
+        <div>
+          <div class="lp-pillar-top">
+            <div class="lp-pillar-icon warm" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <span class="code-pill">TCK-xxxx</span>
+          </div>
+          <h3>Prioritized Issue Triage</h3>
+          <p>
+            Customers report Technical, Billing, Delivery, or Account issues in seconds and optionally link them to an existing order code.
+          </p>
+          <ul class="lp-check-list">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Categorized intake with automatic <code>TCK-xxxx</code> ID
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Direct linking between tickets and order records
+            </li>
+          </ul>
+        </div>
+        <div class="lp-pillar-footer">
+          <span class="muted" style="font-size:0.84rem;">Structured escalation path</span>
+          <a class="lp-link-arrow" href="{{ url_for('landing.report_problem') }}">Report a Problem &rarr;</a>
+        </div>
+      </article>
+
+      <article class="lp-pillar-card">
+        <div>
+          <div class="lp-pillar-top">
+            <div class="lp-pillar-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <span class="badge badge-completed">Real-Time</span>
+          </div>
+          <h3>Transparent Live Tracking</h3>
+          <p>
+            Give every customer a self-service status page showing current stage, assigned specialist, and public agent updates without phone queues.
+          </p>
+          <ul class="lp-check-list">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Single lookup for both orders and support tickets
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Internal staff notes remain strictly private
+            </li>
+          </ul>
+        </div>
+        <div class="lp-pillar-footer">
+          <span class="muted" style="font-size:0.84rem;">Instant status visibility 24/7</span>
+          <a class="lp-link-arrow" href="{{ url_for('landing.track') }}">Track Request &rarr;</a>
+        </div>
+      </article>
+
+      <article class="lp-pillar-card">
+        <div>
+          <div class="lp-pillar-top">
+            <div class="lp-pillar-icon warm" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            </div>
+            <span class="badge badge-medium">Agent &amp; Admin</span>
+          </div>
+          <h3>Support Team Workspace</h3>
+          <p>
+            Equip agents and team leads with role-protected queues to assign owners, update statuses, collaborate privately, and curate FAQs.
+          </p>
+          <ul class="lp-check-list">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Unified metrics overview &amp; queue filters
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Integrated REST API endpoints at <code>/api/*</code>
+            </li>
+          </ul>
+        </div>
+        <div class="lp-pillar-footer">
+          <span class="muted" style="font-size:0.84rem;">Role-based access control</span>
+          {% if current_user and current_user['role'] in ('agent', 'admin') %}
+            <a class="lp-link-arrow" href="{{ url_for('dashboard.overview') }}">Open Dashboard &rarr;</a>
+          {% else %}
+            <a class="lp-link-arrow" href="{{ url_for('auth.login') }}">Support Team Sign In &rarr;</a>
+          {% endif %}
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="lp-section-muted">
+  <div class="lp-container">
+    <div class="lp-section-header">
+      <div class="lp-kicker">How DESKORA Works</div>
+      <h2 class="lp-section-title">From customer submission to documented resolution in three steps</h2>
+      <p class="lp-section-desc">
+        Every request follows a predictable, auditable lifecycle so nothing slips through the cracks.
+      </p>
+    </div>
+
+    <div class="lp-steps-grid">
+      <div class="lp-step-card">
+        <div class="lp-step-num">Step 01</div>
+        <h3>Submit Order or Problem</h3>
+        <p>
+          Customers complete a guided order or problem form—as a guest or signed-in user—and immediately receive a tracking code.
+        </p>
+      </div>
+      <div class="lp-step-card">
+        <div class="lp-step-num">Step 02</div>
+        <h3>Triage &amp; Team Assignment</h3>
+        <p>
+          Support agents review priority and linked orders, assign an owner, add internal notes, and post clear public responses.
+        </p>
+      </div>
+      <div class="lp-step-card">
+        <div class="lp-step-num">Step 03</div>
+        <h3>Track Live &amp; Self-Serve</h3>
+        <p>
+          Customers monitor live status updates on the Track Request page while recurring questions are captured in the FAQ hub.
+        </p>
+      </div>
+    </div>
+
+    <div class="lp-sla-panel">
+      <div class="lp-sla-intro">
+        <h3>Response Time Targets by Priority</h3>
+        <p>Clear service expectations built into every ticket and order queue.</p>
+      </div>
+      <div class="lp-sla-tiers">
+        <div class="lp-sla-tier">
+          <span class="badge badge-urgent">Urgent</span>
+          <strong>Within 1 hour</strong>
+        </div>
+        <div class="lp-sla-tier">
+          <span class="badge badge-high">High</span>
+          <strong>Within 4 hours</strong>
+        </div>
+        <div class="lp-sla-tier">
+          <span class="badge badge-medium">Medium</span>
+          <strong>1 business day</strong>
+        </div>
+        <div class="lp-sla-tier">
+          <span class="badge badge-low">Low</span>
+          <strong>2 business days</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="lp-section">
+  <div class="lp-container">
+    <div class="lp-faq-layout">
+      <div>
+        <div class="lp-kicker">Help Center</div>
+        <h2 class="lp-section-title">Answers before you even open a ticket</h2>
+        <p class="lp-section-desc">
+          Search our published knowledge base for order guides, tracking instructions, and response time policies.
+        </p>
+
+        <form class="lp-faq-search" method="get" action="{{ url_for('faq.list_faqs') }}">
+          <label for="lp-faq-query" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Search FAQs</label>
+          <input
+            id="lp-faq-query"
+            name="q"
+            type="search"
+            class="form-control"
+            placeholder="Search help articles (e.g., track, order, urgent)..."
+          />
+          <button type="submit" class="btn btn-primary">Search FAQs</button>
+        </form>
+
+        <div class="lp-faq-meta">
+          <a class="btn btn-secondary btn-sm" href="{{ url_for('faq.list_faqs') }}">View All {{ stats.faq_count }} FAQs &rarr;</a>
+          {% if current_user and current_user['role'] in ('agent', 'admin') %}
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('faq.manage_faqs') }}">Manage FAQs</a>
+          {% endif %}
+        </div>
+      </div>
+
+      <div>
+        {% for faq in featured_faqs %}
+          <div class="faq-item {% if not loop.first %}collapsed{% endif %}">
+            <button type="button" class="faq-question" aria-expanded="{{ 'true' if loop.first else 'false' }}">
+              <span>
+                <span class="badge badge-low" style="margin-right:8px;">{{ faq['category'] }}</span>
+                {{ faq['question'] }}
+              </span>
+              <span class="faq-toggle">{{ '−' if loop.first else '+' }}</span>
+            </button>
+            <div class="faq-answer">{{ faq['answer'] }}</div>
+          </div>
+        {% else %}
+          <div class="card">
+            <p class="muted" style="margin:0;">No FAQs published yet.</p>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="lp-cta-section">
+  <div class="lp-container">
+    <div class="lp-cta-banner">
+      <div class="lp-cta-copy">
+        <h2>Ready to place an order or resolve an issue with DESKORA?</h2>
+        <p>
+          Start a request in under a minute with instant tracking, or sign in to manage your customer profile and support operations.
+        </p>
+      </div>
+      <div class="lp-cta-actions">
         <a class="btn btn-primary btn-lg" href="{{ url_for('landing.submit_order') }}">Place a Customer Order</a>
         <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.report_problem') }}">Report a Problem</a>
-        <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.track') }}">Track Request</a>
         {% if current_user and current_user['role'] in ('agent', 'admin') %}
-          <a class="btn btn-secondary btn-lg" href="{{ url_for('dashboard.overview') }}">Open Team Dashboard</a>
+          <a class="btn btn-secondary btn-lg" href="{{ url_for('dashboard.overview') }}">Team Dashboard</a>
+        {% elif not current_user %}
+          <a class="btn btn-secondary btn-lg" href="{{ url_for('auth.register') }}">Create Account</a>
         {% endif %}
       </div>
     </div>
-
-    <div class="hero-panel">
-      <div class="hero-panel-title">Live Support Overview</div>
-      <div class="hero-panel-row">
-        <span>Orders received</span>
-        <strong>{{ stats.total_orders }}</strong>
-      </div>
-      <div class="hero-panel-row">
-        <span>Active problems</span>
-        <strong>{{ stats.active_tickets }}</strong>
-      </div>
-      <div class="hero-panel-row">
-        <span>Resolved tickets</span>
-        <strong>{{ stats.resolved_tickets }}</strong>
-      </div>
-      <div class="hero-panel-row">
-        <span>Help center articles</span>
-        <strong>{{ stats.faq_count }}</strong>
-      </div>
-    </div>
   </div>
-</section>
-
-<section class="grid grid-4" style="margin-bottom: 32px;">
-  <div class="stat-card">
-    <div class="stat-top">
-      <div class="stat-label">Orders Received</div>
-      <span class="stat-dot" aria-hidden="true"></span>
-    </div>
-    <div class="stat-value">{{ stats.total_orders }}</div>
-    <div class="stat-sub">Tracked with live status updates</div>
-  </div>
-  <div class="stat-card stat-warn">
-    <div class="stat-top">
-      <div class="stat-label">Active Problems</div>
-      <span class="stat-dot" aria-hidden="true"></span>
-    </div>
-    <div class="stat-value">{{ stats.active_tickets }}</div>
-    <div class="stat-sub">Currently handled by support</div>
-  </div>
-  <div class="stat-card stat-success">
-    <div class="stat-top">
-      <div class="stat-label">Resolved Tickets</div>
-      <span class="stat-dot" aria-hidden="true"></span>
-    </div>
-    <div class="stat-value">{{ stats.resolved_tickets }}</div>
-    <div class="stat-sub">Closed with documented solutions</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-top">
-      <div class="stat-label">Help Articles</div>
-      <span class="stat-dot" aria-hidden="true"></span>
-    </div>
-    <div class="stat-value">{{ stats.faq_count }}</div>
-    <div class="stat-sub">Self-service FAQ answers</div>
-  </div>
-</section>
-
-<section class="grid grid-3" style="margin-bottom: 36px;">
-  <div class="card card-interactive">
-    <span class="feature-num">Step 01</span>
-    <h2 class="card-title" style="margin-bottom:10px;">Submit Customer Orders</h2>
-    <p class="muted">
-      Place service or product orders directly into the support queue and get an instant
-      <code>ORD-xxxx</code> code for live tracking.
-    </p>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('landing.submit_order') }}">Go to Order Form &rarr;</a>
-  </div>
-  <div class="card card-interactive">
-    <span class="feature-num">Step 02</span>
-    <h2 class="card-title" style="margin-bottom:10px;">Report Any Problem</h2>
-    <p class="muted">
-      Facing a technical, billing, delivery, or account issue? Open a prioritized ticket
-      and optionally link it to your order code.
-    </p>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('landing.report_problem') }}">Report a Problem &rarr;</a>
-  </div>
-  <div class="card card-interactive">
-    <span class="feature-num">Step 03</span>
-    <h2 class="card-title" style="margin-bottom:10px;">Support Team Operations</h2>
-    <p class="muted">
-      Support agents triage incoming orders and problems, assign owners, reply to customers,
-      and maintain the public FAQ knowledge base.
-    </p>
-    {% if current_user and current_user['role'] in ('agent', 'admin') %}
-      <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard.overview') }}">Open Dashboard &rarr;</a>
-    {% else %}
-      <a class="btn btn-primary btn-sm" href="{{ url_for('auth.login') }}">Support Team Sign In &rarr;</a>
-    {% endif %}
-  </div>
-</section>
-
-<section class="card">
-  <div class="card-header">
-    <div>
-      <h2 class="card-title">Frequently Asked Questions</h2>
-      <p class="muted" style="margin:4px 0 0; font-size:0.9rem;">Quick answers from our support team</p>
-    </div>
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('faq.list_faqs') }}">View All FAQs</a>
-  </div>
-  {% for faq in featured_faqs %}
-    <div class="faq-item {% if not loop.first %}collapsed{% endif %}">
-      <button type="button" class="faq-question" aria-expanded="{{ 'true' if loop.first else 'false' }}">
-        <span>{{ faq['question'] }}</span>
-        <span class="faq-toggle">{{ '−' if loop.first else '+' }}</span>
-      </button>
-      <div class="faq-answer">{{ faq['answer'] }}</div>
-    </div>
-  {% else %}
-    <p class="muted">No FAQs published yet.</p>
-  {% endfor %}
 </section>
 {% endblock %}

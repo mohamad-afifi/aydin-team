@@ -183,4 +183,31 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
+
+  // Landing page interactive workspace preview tabs
+  const previewTabs = document.querySelectorAll("[data-preview-tab]");
+  const previewPanels = document.querySelectorAll("[data-preview-panel]");
+  previewTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const target = tab.dataset.previewTab;
+      previewTabs.forEach((item) => {
+        const active = item === tab;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-selected", String(active));
+      });
+      previewPanels.forEach((panel) => {
+        panel.classList.toggle("active", panel.dataset.previewPanel === target);
+      });
+    });
+  });
+
+  // Landing page quick-track sample code chips
+  document.querySelectorAll("[data-sample-code]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const input = document.getElementById("hero-track-code");
+      if (!input) return;
+      input.value = chip.dataset.sampleCode || "";
+      input.focus();
+    });
+  });
 });
