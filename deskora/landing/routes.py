@@ -1,5 +1,10 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
-from deskora.database import generate_order_code, generate_ticket_code, get_db
+from deskora.database import (
+    generate_order_code,
+    generate_ticket_code,
+    get_db,
+    get_public_ticket_comments,
+)
 
 landing_bp = Blueprint("landing", __name__)
 
@@ -187,15 +192,7 @@ def track():
             ).fetchone()
             if record:
                 record_type = "ticket"
-                comments = db.execute(
-                    """
-                    SELECT author_name, author_role, body, created_at
-                    FROM ticket_comments
-                    WHERE ticket_id = ? AND is_internal = 0
-                    ORDER BY created_at ASC
-                    """,
-                    (record["id"],),
-                ).fetchall()
+                comments = get_public_ticket_comments(db, record["id"])
             else:
                 not_found = True
         else:

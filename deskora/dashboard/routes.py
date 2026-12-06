@@ -1,6 +1,6 @@
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from deskora.auth.decorators import staff_required
-from deskora.database import get_db
+from deskora.database import get_db, get_internal_notes, get_public_ticket_comments
 
 dashboard_bp = Blueprint("dashboard", __name__)
 
@@ -9,10 +9,69 @@ TICKET_STATUSES = ("open", "in_progress", "resolved", "closed")
 PRIORITIES = ("low", "medium", "high", "urgent")
 
 
-def _get_staff_members(db):
+def _get_staff_members(db, company_id: str | None = None):
+    if company_id is not None:
+        return db.execute(
+            """
+            SELECT id, full_name, email, role, department
+            FROM users
+            WHERE role IN ('agent', 'admin') AND company_id = ?
+            ORDER BY full_name ASC
+            """,
+            (company_id,),
+        ).fetchall()
     return db.execute(
         "SELECT id, full_name, email, role, department FROM users WHERE role IN ('agent', 'admin') ORDER BY full_name ASC"
     ).fetchall()
+
+
+def _get_authorized_ticket(db, ticket_id: int):
+    """Fetch a ticket and enforce company isolation for the current staff user."""
+    ticket = db.execute(
+        """
+        SELECT t.*, u.full_name AS assignee_name
+        FROM tickets t
+        LEFT JOIN users u ON t.assigned_to = u.id
+        WHERE t.id = ?
+        """,
+        (ticket_id,),
+    ).fetchone()
+    if ticket is None:
+        abort(404)
+    if ticket["company_id"] != g.user["company_id"]:
+        abort(403)
+    return ticket
+
+
+def _get_authorized_internal_note(db, ticket_id: int, note_id: int):
+    """Fetch an internal note scoped to ticket and company."""
+    note = db.execute(
+        """
+        SELECT tc.*, t.company_id
+        FROM ticket_comments tc
+        INNER JOIN tickets t ON tc.ticket_id = t.id
+        WHERE tc.id = ? AND tc.ticket_id = ? AND tc.is_internal = 1
+        """,
+        (note_id, ticket_id),
+    ).fetchone()
+    if note is None:
+        abort(404)
+    if note["company_id"] != g.user["company_id"]:
+        abort(403)
+    return note
+
+
+def _insert_ticket_comment(db, ticket_id: int, user, body: str, is_internal: int) -> None:
+    """Insert a ticket reply or internal note and refresh ticket updated_at."""
+    db.execute(
+        """
+        INSERT INTO ticket_comments (ticket_id, author_id, author_name, author_role, body, is_internal)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (ticket_id, user["id"], user["full_name"], user["role"], body, is_internal),
+    )
+    db.execute("UPDATE tickets SET updated_at = datetime('now') WHERE id = ?", (ticket_id,))
+    db.commit()
 
 
 @dashboard_bp.route("/")
@@ -196,9 +255,9 @@ def tickets_list():
         SELECT t.*, u.full_name AS assignee_name
         FROM tickets t
         LEFT JOIN users u ON t.assigned_to = u.id
-        WHERE 1=1
+        WHERE t.company_id = ?
     """
-    params = []
+    params = [g.user["company_id"]]
 
     if status in TICKET_STATUSES:
         query += " AND t.status = ?"
@@ -240,36 +299,20 @@ def tickets_list():
 @staff_required
 def ticket_detail(ticket_id: int):
     db = get_db()
-    ticket = db.execute(
-        """
-        SELECT t.*, u.full_name AS assignee_name
-        FROM tickets t
-        LEFT JOIN users u ON t.assigned_to = u.id
-        WHERE t.id = ?
-        """,
-        (ticket_id,),
-    ).fetchone()
-
-    if ticket is None:
-        abort(404)
+    ticket = _get_authorized_ticket(db, ticket_id)
 
     if request.method == "POST":
         action = request.form.get("action", "update")
-        if action == "comment":
+        if action in ("comment", "add_internal_note"):
             body = request.form.get("body", "").strip()
-            is_internal = 1 if request.form.get("is_internal") == "on" else 0
+            is_internal = 1 if (action == "add_internal_note" or request.form.get("is_internal") == "on") else 0
             if not body:
-                flash("Reply message cannot be empty.", "danger")
-            else:
-                db.execute(
-                    """
-                    INSERT INTO ticket_comments (ticket_id, author_id, author_name, author_role, body, is_internal)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (ticket_id, g.user["id"], g.user["full_name"], g.user["role"], body, is_internal),
+                flash(
+                    "Internal note cannot be empty." if is_internal else "Reply message cannot be empty.",
+                    "danger",
                 )
-                db.execute("UPDATE tickets SET updated_at = datetime('now') WHERE id = ?", (ticket_id,))
-                db.commit()
+            else:
+                _insert_ticket_comment(db, ticket_id, g.user, body, is_internal)
                 flash("Internal note added." if is_internal else "Reply sent to customer.", "success")
         else:
             status = request.form.get("status", ticket["status"]).strip().lower()
@@ -281,25 +324,30 @@ def ticket_detail(ticket_id: int):
             if priority not in PRIORITIES:
                 priority = ticket["priority"]
             assigned_to = int(assigned_to_raw) if assigned_to_raw.isdigit() else None
+            if assigned_to is not None:
+                valid_assignee = db.execute(
+                    "SELECT id FROM users WHERE id = ? AND role IN ('agent', 'admin') AND company_id = ?",
+                    (assigned_to, g.user["company_id"]),
+                ).fetchone()
+                if valid_assignee is None:
+                    assigned_to = ticket["assigned_to"]
 
             db.execute(
                 """
                 UPDATE tickets
                 SET status = ?, priority = ?, assigned_to = ?, updated_at = datetime('now')
-                WHERE id = ?
+                WHERE id = ? AND company_id = ?
                 """,
-                (status, priority, assigned_to, ticket_id),
+                (status, priority, assigned_to, ticket_id, g.user["company_id"]),
             )
             db.commit()
             flash(f"Ticket {ticket['ticket_code']} updated.", "success")
 
         return redirect(url_for("dashboard.ticket_detail", ticket_id=ticket_id))
 
-    comments = db.execute(
-        "SELECT * FROM ticket_comments WHERE ticket_id = ? ORDER BY created_at ASC, id ASC",
-        (ticket_id,),
-    ).fetchall()
-    staff_members = _get_staff_members(db)
+    comments = get_public_ticket_comments(db, ticket_id)
+    internal_notes = get_internal_notes(db, ticket_id, g.user["company_id"])
+    staff_members = _get_staff_members(db, g.user["company_id"])
 
     related_order = None
     if ticket["order_code"]:
@@ -312,8 +360,79 @@ def ticket_detail(ticket_id: int):
         "dashboard/ticket_detail.html",
         ticket=ticket,
         comments=comments,
+        internal_notes=internal_notes,
         related_order=related_order,
         staff_members=staff_members,
         statuses=TICKET_STATUSES,
         priorities=PRIORITIES,
     )
+
+
+@dashboard_bp.route("/tickets/<int:ticket_id>/notes", methods=["POST"])
+@staff_required
+def add_internal_note(ticket_id: int):
+    """Create a new internal team note on a ticket."""
+    db = get_db()
+    _get_authorized_ticket(db, ticket_id)
+
+    body = request.form.get("body", "").strip()
+    if not body:
+        flash("Internal note cannot be empty.", "danger")
+    else:
+        _insert_ticket_comment(db, ticket_id, g.user, body, is_internal=1)
+        flash("Internal note added.", "success")
+
+    return redirect(url_for("dashboard.ticket_detail", ticket_id=ticket_id) + "#internal-notes")
+
+
+@dashboard_bp.route("/tickets/<int:ticket_id>/notes/<int:note_id>/edit", methods=["POST"])
+@staff_required
+def edit_internal_note(ticket_id: int, note_id: int):
+    """Allow an agent to edit their own internal note."""
+    db = get_db()
+    _get_authorized_ticket(db, ticket_id)
+    note = _get_authorized_internal_note(db, ticket_id, note_id)
+
+    if note["author_id"] != g.user["id"]:
+        abort(403)
+
+    body = request.form.get("body", "").strip()
+    if not body:
+        flash("Internal note cannot be empty.", "danger")
+        return redirect(url_for("dashboard.ticket_detail", ticket_id=ticket_id) + "#internal-notes")
+
+    db.execute(
+        """
+        UPDATE ticket_comments
+        SET body = ?, updated_at = datetime('now')
+        WHERE id = ? AND ticket_id = ? AND is_internal = 1
+        """,
+        (body, note_id, ticket_id),
+    )
+    db.execute("UPDATE tickets SET updated_at = datetime('now') WHERE id = ?", (ticket_id,))
+    db.commit()
+    flash("Internal note updated.", "success")
+    return redirect(url_for("dashboard.ticket_detail", ticket_id=ticket_id) + "#internal-notes")
+
+
+@dashboard_bp.route("/tickets/<int:ticket_id>/notes/<int:note_id>/delete", methods=["POST"])
+@staff_required
+def delete_internal_note(ticket_id: int, note_id: int):
+    """Allow the note author or a same-company admin to delete an internal note."""
+    db = get_db()
+    _get_authorized_ticket(db, ticket_id)
+    note = _get_authorized_internal_note(db, ticket_id, note_id)
+
+    is_author = note["author_id"] == g.user["id"]
+    is_company_admin = g.user["role"] == "admin"
+    if not (is_author or is_company_admin):
+        abort(403)
+
+    db.execute(
+        "DELETE FROM ticket_comments WHERE id = ? AND ticket_id = ? AND is_internal = 1",
+        (note_id, ticket_id),
+    )
+    db.execute("UPDATE tickets SET updated_at = datetime('now') WHERE id = ?", (ticket_id,))
+    db.commit()
+    flash("Internal note deleted.", "info")
+    return redirect(url_for("dashboard.ticket_detail", ticket_id=ticket_id) + "#internal-notes")

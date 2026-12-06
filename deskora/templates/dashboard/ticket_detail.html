@@ -42,45 +42,133 @@
     </div>
 
     <div class="card">
-      <h2 class="card-title" style="margin-bottom:16px;">Conversation &amp; Internal Notes ({{ comments|length }})</h2>
+      <div class="card-header">
+        <h2 class="card-title">Customer Conversation ({{ comments|length }})</h2>
+        <span class="muted" style="font-size:0.84rem;">Visible on customer tracking page</span>
+      </div>
 
       {% if comments %}
         <div class="comment-list">
           {% for c in comments %}
-            <div class="comment-item {% if c['is_internal'] %}internal{% endif %}">
+            <div class="comment-item">
               <div class="comment-meta">
                 <div>
                   <strong>{{ c['author_name'] }}</strong>
                   <span class="muted">({{ c['author_role']|capitalize }})</span>
-                  {% if c['is_internal'] %}
-                    <span class="badge badge-internal" style="margin-left:6px;">Internal Note</span>
-                  {% endif %}
                 </div>
                 <span>{{ c['created_at'] }}</span>
               </div>
-              <div>{{ c['body'] }}</div>
+              <div class="note-body">{{ c['body'] }}</div>
             </div>
           {% endfor %}
         </div>
       {% else %}
-        <p class="muted" style="margin-bottom:18px;">No replies or internal notes yet.</p>
+        <p class="muted" style="margin-bottom:18px;">No public replies sent to the customer yet.</p>
       {% endif %}
 
       <form method="post">
         <input type="hidden" name="action" value="comment" />
         <div class="form-group">
-          <label for="reply-body">Add Reply or Internal Note</label>
-          <textarea id="reply-body" name="body" class="form-control" required placeholder="Write a response visible on customer tracking, or mark as internal note..."></textarea>
+          <label for="reply-body">Reply to Customer</label>
+          <textarea id="reply-body" name="body" class="form-control" required placeholder="Write a response visible to the customer on the tracking page..."></textarea>
         </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
-          <label class="form-check">
-            <input type="checkbox" name="is_internal" />
-            Internal team note only (hidden from customer tracking)
-          </label>
-          <button type="submit" class="btn btn-primary">Post Message</button>
+        <div style="display:flex; align-items:center; justify-content:flex-end; gap:12px;">
+          <button type="submit" class="btn btn-primary">Send Public Reply</button>
         </div>
       </form>
     </div>
+
+    <section class="card internal-notes-card" id="internal-notes" aria-labelledby="internal-notes-heading">
+      <div class="card-header">
+        <h2 class="card-title" id="internal-notes-heading">Internal Notes ({{ internal_notes|length }})</h2>
+        <span class="privacy-indicator">&#128274; Only visible to your team</span>
+      </div>
+
+      {% if internal_notes %}
+        <div class="comment-list">
+          {% for note in internal_notes %}
+            <div class="comment-item internal" id="note-{{ note['id'] }}">
+              <div class="comment-meta">
+                <div class="note-author-group">
+                  <strong>{{ note['author_name'] }}</strong>
+                  <span class="muted">({{ note['author_role']|capitalize }})</span>
+                  <span class="badge badge-internal">Internal Note</span>
+                </div>
+                <span class="note-timestamp">
+                  {{ note['created_at'] }}
+                  {% if note['updated_at'] %}
+                    &middot; Edited {{ note['updated_at'] }}
+                  {% endif %}
+                </span>
+              </div>
+
+              <div class="note-body" data-note-display="{{ note['id'] }}">{{ note['body'] }}</div>
+
+              {% set can_edit = current_user and current_user['id'] == note['author_id'] %}
+              {% set can_delete = current_user and (current_user['id'] == note['author_id'] or current_user['role'] == 'admin') %}
+
+              {% if can_edit or can_delete %}
+                <div class="note-actions">
+                  {% if can_edit %}
+                    <button type="button" class="btn btn-secondary btn-sm" data-edit-note="{{ note['id'] }}">Edit</button>
+                  {% endif %}
+                  {% if can_delete %}
+                    <form
+                      method="post"
+                      action="{{ url_for('dashboard.delete_internal_note', ticket_id=ticket['id'], note_id=note['id']) }}"
+                      data-confirm="Are you sure you want to delete this internal note?"
+                      style="display:inline;"
+                    >
+                      <button type="submit" class="btn btn-ghost btn-sm btn-danger-text">Delete</button>
+                    </form>
+                  {% endif %}
+                </div>
+              {% endif %}
+
+              {% if can_edit %}
+                <form
+                  method="post"
+                  action="{{ url_for('dashboard.edit_internal_note', ticket_id=ticket['id'], note_id=note['id']) }}"
+                  class="note-edit-form"
+                  data-edit-form="{{ note['id'] }}"
+                  data-note-form
+                  hidden
+                >
+                  <div class="form-group" style="margin-top:10px; margin-bottom:10px;">
+                    <label for="edit-note-{{ note['id'] }}">Edit Internal Note</label>
+                    <textarea id="edit-note-{{ note['id'] }}" name="body" class="form-control">{{ note['body'] }}</textarea>
+                    <div class="field-error" role="alert" hidden>Internal note cannot be empty.</div>
+                  </div>
+                  <div class="note-edit-actions">
+                    <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-cancel-edit="{{ note['id'] }}">Cancel</button>
+                  </div>
+                </form>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted" style="margin-bottom:18px;">No internal notes yet. Add a private note for your support team below.</p>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('dashboard.add_internal_note', ticket_id=ticket['id']) }}" data-note-form>
+        <div class="form-group">
+          <label for="internal-note-body">New Internal Note</label>
+          <textarea
+            id="internal-note-body"
+            name="body"
+            class="form-control"
+            placeholder="Write a private internal note (never visible to customers)..."
+          ></textarea>
+          <div class="field-error" role="alert" hidden>Internal note cannot be empty.</div>
+        </div>
+        <div class="note-submit-row">
+          <span class="muted" style="font-size:0.84rem;">Private to authenticated {{ current_user['company_id']|upper if current_user else '' }} team members</span>
+          <button type="submit" class="btn btn-primary">Add Internal Note</button>
+        </div>
+      </form>
+    </section>
   </div>
 
   <div class="card">

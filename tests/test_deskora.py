@@ -232,3 +232,183 @@ def test_redesigned_login_page_and_next_redirect(client):
     assert good.status_code == 302
     assert good.headers["Location"].endswith("/dashboard/")
 
+
+def test_internal_notes_add_display_and_empty_validation(client):
+    login(client, "selim@deskora.io", "deskora123")
+
+    page = client.get("/dashboard/tickets/1")
+    assert page.status_code == 200
+    assert b"Internal Notes" in page.data
+    assert b"Only visible to your team" in page.data
+    assert b"Add Internal Note" in page.data
+
+    # Empty / whitespace-only note must be rejected with validation message
+    empty_resp = client.post(
+        "/dashboard/tickets/1/notes",
+        data={"body": "   "},
+        follow_redirects=True,
+    )
+    assert empty_resp.status_code == 200
+    assert b"Internal note cannot be empty." in empty_resp.data
+
+    # Add two internal notes and verify chronological display + metadata
+    add1 = client.post(
+        "/dashboard/tickets/1/notes",
+        data={"body": "First internal check: verified DNS logs."},
+        follow_redirects=True,
+    )
+    assert add1.status_code == 200
+    assert b"Internal note added." in add1.data
+    assert b"First internal check: verified DNS logs." in add1.data
+    assert b"Selim Ahmetoglu" in add1.data
+    assert b"Internal Note" in add1.data
+
+    add2 = client.post(
+        "/dashboard/tickets/1/notes",
+        data={"body": "Second internal check: escalated to infra."},
+        follow_redirects=True,
+    )
+    assert add2.status_code == 200
+    pos1 = add2.data.index(b"First internal check: verified DNS logs.")
+    pos2 = add2.data.index(b"Second internal check: escalated to infra.")
+    assert pos1 < pos2
+
+    # Same-company colleague can see the internal notes
+    client.post("/auth/logout")
+    login(client, "abdullah@deskora.io", "deskora123")
+    colleague_page = client.get("/dashboard/tickets/1")
+    assert colleague_page.status_code == 200
+    assert b"First internal check: verified DNS logs." in colleague_page.data
+    assert b"Second internal check: escalated to infra." in colleague_page.data
+
+
+def test_internal_notes_hidden_from_customer_tracking_and_public_query(app, client):
+    from deskora.database import get_db, get_public_ticket_comments
+
+    login(client, "selim@deskora.io", "deskora123")
+    client.post(
+        "/dashboard/tickets/1/notes",
+        data={"body": "CONFIDENTIAL TEAM ONLY NOTE 991"},
+        follow_redirects=True,
+    )
+    client.post("/auth/logout")
+
+    # Unauthenticated customer tracking page must never show internal notes
+    guest_track = client.get("/track?code=TCK-2001")
+    assert guest_track.status_code == 200
+    assert b"CONFIDENTIAL TEAM ONLY NOTE 991" not in guest_track.data
+
+    # Authenticated customer tracking page must never show internal notes
+    login(client, "customer@example.com", "customer123")
+    customer_track = client.get("/track?code=TCK-2001")
+    assert customer_track.status_code == 200
+    assert b"CONFIDENTIAL TEAM ONLY NOTE 991" not in customer_track.data
+
+    # Public comment query helper excludes internal notes at the database level
+    with app.app_context():
+        db = get_db()
+        public_comments = get_public_ticket_comments(db, 1)
+        bodies = [row["body"] for row in public_comments]
+        assert "CONFIDENTIAL TEAM ONLY NOTE 991" not in bodies
+
+
+def test_internal_notes_edit_delete_and_company_isolation(app, client):
+    from werkzeug.security import generate_password_hash
+    from deskora.database import get_db
+
+    # Selim adds an internal note on ticket #1
+    login(client, "selim@deskora.io", "deskora123")
+    client.post(
+        "/dashboard/tickets/1/notes",
+        data={"body": "Original private note by Selim"},
+        follow_redirects=True,
+    )
+
+    with app.app_context():
+        db = get_db()
+        note_id = db.execute(
+            "SELECT id FROM ticket_comments WHERE body = ? AND is_internal = 1",
+            ("Original private note by Selim",),
+        ).fetchone()["id"]
+
+        # Create a staff agent in a different company
+        db.execute(
+            """
+            INSERT INTO users (full_name, email, password_hash, role, department, company_id)
+            VALUES (?, ?, ?, 'agent', 'Support', ?)
+            """,
+            ("External Agent", "external@otherco.io", generate_password_hash("secret123"), "other-company"),
+        )
+        db.commit()
+
+    # Empty edit is rejected
+    empty_edit = client.post(
+        f"/dashboard/tickets/1/notes/{note_id}/edit",
+        data={"body": "   "},
+        follow_redirects=True,
+    )
+    assert empty_edit.status_code == 200
+    assert b"Internal note cannot be empty." in empty_edit.data
+    assert b"Original private note by Selim" in empty_edit.data
+
+    # Author can edit their own note
+    edit_resp = client.post(
+        f"/dashboard/tickets/1/notes/{note_id}/edit",
+        data={"body": "Edited private note by Selim"},
+        follow_redirects=True,
+    )
+    assert edit_resp.status_code == 200
+    assert b"Internal note updated." in edit_resp.data
+    assert b"Edited private note by Selim" in edit_resp.data
+
+    # Another agent in same company cannot edit or delete Selim's note
+    client.post("/auth/logout")
+    login(client, "ahmed@deskora.io", "deskora123")
+    assert client.post(
+        f"/dashboard/tickets/1/notes/{note_id}/edit",
+        data={"body": "Tampered"},
+    ).status_code == 403
+    assert client.post(f"/dashboard/tickets/1/notes/{note_id}/delete").status_code == 403
+
+    # Cross-company agent is denied access to ticket, note listing, add, edit, and delete
+    client.post("/auth/logout")
+    login(client, "external@otherco.io", "secret123")
+    tickets_page = client.get("/dashboard/tickets")
+    assert tickets_page.status_code == 200
+    assert b"TCK-2001" not in tickets_page.data
+    assert client.get("/dashboard/tickets/1").status_code == 403
+    assert client.post("/dashboard/tickets/1/notes", data={"body": "Cross-company"}).status_code == 403
+    assert client.post(f"/dashboard/tickets/1/notes/{note_id}/edit", data={"body": "X"}).status_code == 403
+    assert client.post(f"/dashboard/tickets/1/notes/{note_id}/delete").status_code == 403
+
+    # Logged-in customer cannot add, edit, or delete internal notes
+    client.post("/auth/logout")
+    login(client, "customer@example.com", "customer123")
+    cust_add = client.post(
+        "/dashboard/tickets/1/notes",
+        data={"body": "Customer attempt"},
+        follow_redirects=True,
+    )
+    assert b"Support team permissions are required" in cust_add.data
+    cust_del = client.post(
+        f"/dashboard/tickets/1/notes/{note_id}/delete",
+        follow_redirects=True,
+    )
+    assert b"Support team permissions are required" in cust_del.data
+
+    # Unauthenticated user is redirected to login and note remains intact
+    client.post("/auth/logout")
+    unauth_del = client.post(f"/dashboard/tickets/1/notes/{note_id}/delete")
+    assert unauth_del.status_code == 302
+    assert "/auth/login" in unauth_del.headers["Location"]
+
+    # Company admin can delete the internal note
+    login(client, "mohamad@deskora.io", "deskora123")
+    del_resp = client.post(
+        f"/dashboard/tickets/1/notes/{note_id}/delete",
+        follow_redirects=True,
+    )
+    assert del_resp.status_code == 200
+    assert b"Internal note deleted." in del_resp.data
+    assert b"Edited private note by Selim" not in del_resp.data
+

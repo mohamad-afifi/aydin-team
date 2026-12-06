@@ -184,6 +184,62 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Internal notes: inline edit toggle
+  document.querySelectorAll("[data-edit-note]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const noteId = btn.dataset.editNote;
+      const form = document.querySelector(`[data-edit-form="${noteId}"]`);
+      const display = document.querySelector(`[data-note-display="${noteId}"]`);
+      if (!form || !display) return;
+      form.hidden = false;
+      display.hidden = true;
+      btn.hidden = true;
+      const textarea = form.querySelector("textarea");
+      if (textarea) textarea.focus();
+    });
+  });
+
+  document.querySelectorAll("[data-cancel-edit]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const noteId = btn.dataset.cancelEdit;
+      const form = document.querySelector(`[data-edit-form="${noteId}"]`);
+      const display = document.querySelector(`[data-note-display="${noteId}"]`);
+      const editBtn = document.querySelector(`[data-edit-note="${noteId}"]`);
+      if (!form || !display) return;
+      form.hidden = true;
+      display.hidden = false;
+      if (editBtn) editBtn.hidden = false;
+      const err = form.querySelector(".field-error");
+      if (err) err.hidden = true;
+    });
+  });
+
+  // Internal notes: empty-note validation
+  document.querySelectorAll("form[data-note-form]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      const textarea = form.querySelector("textarea[name='body']");
+      const errorBox = form.querySelector(".field-error");
+      if (!textarea) return;
+      if (!textarea.value.trim()) {
+        event.preventDefault();
+        if (errorBox) errorBox.hidden = false;
+        textarea.focus();
+      } else if (errorBox) {
+        errorBox.hidden = true;
+      }
+    });
+  });
+
+  // Confirmation prompt before destructive actions
+  document.querySelectorAll("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      const msg = form.dataset.confirm || "Are you sure?";
+      if (!window.confirm(msg)) {
+        event.preventDefault();
+      }
+    });
+  });
+
   // Landing page interactive workspace preview tabs
   const previewTabs = document.querySelectorAll("[data-preview-tab]");
   const previewPanels = document.querySelectorAll("[data-preview-panel]");
