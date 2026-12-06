@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Order {{ order['order_code'] }} - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="code-pill">{{ order['order_code'] }}</span>
+    <h1 style="margin-top:8px;">{{ order['service_item'] }}</h1>
+    <p>Submitted by {{ order['customer_name'] }} ({{ order['customer_email'] }})</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('dashboard.orders_list') }}">&larr; Back to Orders</a>
+</div>
+
+<div class="detail-layout">
+  <div style="display:flex; flex-direction:column; gap:20px;">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Order Details</h2>
+        <div style="display:flex; gap:8px;">
+          <span class="badge badge-{{ order['status'] }}">{{ order['status'] }}</span>
+          <span class="badge badge-{{ order['priority'] }}">{{ order['priority'] }} priority</span>
+        </div>
+      </div>
+
+      <div class="meta-list">
+        <div class="meta-item"><span>Customer Name</span><strong>{{ order['customer_name'] }}</strong></div>
+        <div class="meta-item"><span>Phone</span><strong>{{ order['customer_phone'] or 'Not provided' }}</strong></div>
+        <div class="meta-item"><span>Quantity</span><strong>{{ order['quantity'] }}</strong></div>
+        <div class="meta-item"><span>Created</span><strong>{{ order['created_at'] }}</strong></div>
+      </div>
+
+      <p><strong>Customer Instructions:</strong><br />{{ order['details'] or 'No additional instructions provided.' }}</p>
+      {% if order['staff_notes'] %}
+        <div style="margin-top:16px; padding:14px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px;">
+          <strong>Internal Staff Notes:</strong><br />{{ order['staff_notes'] }}
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Linked Support Problems ({{ related_tickets|length }})</h2>
+      </div>
+      {% if related_tickets %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticket</th>
+                <th>Subject</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for t in related_tickets %}
+                <tr>
+                  <td><span class="code-pill">{{ t['ticket_code'] }}</span></td>
+                  <td>{{ t['subject'] }}</td>
+                  <td><span class="badge badge-{{ t['status'] }}">{{ t['status'].replace('_', ' ') }}</span></td>
+                  <td><a href="{{ url_for('dashboard.ticket_detail', ticket_id=t['id']) }}">Open</a></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="muted">No problems have been reported for this order.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title" style="margin-bottom:14px;">Update Order</h2>
+    <form method="post">
+      <div class="form-group">
+        <label for="status">Fulfillment Status</label>
+        <select id="status" name="status" class="form-control">
+          {% for s in statuses %}
+            <option value="{{ s }}" {% if order['status'] == s %}selected{% endif %}>{{ s|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="priority">Priority</label>
+        <select id="priority" name="priority" class="form-control">
+          {% for p in priorities %}
+            <option value="{{ p }}" {% if order['priority'] == p %}selected{% endif %}>{{ p|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="assigned_to">Assigned Support Agent</label>
+        <select id="assigned_to" name="assigned_to" class="form-control">
+          <option value="">Unassigned</option>
+          {% for member in staff_members %}
+            <option value="{{ member['id'] }}" {% if order['assigned_to'] == member['id'] %}selected{% endif %}>
+              {{ member['full_name'] }} ({{ member['role'] }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="staff_notes">Internal Notes</label>
+        <textarea id="staff_notes" name="staff_notes" class="form-control">{{ order['staff_notes'] }}</textarea>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Save Order Update</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

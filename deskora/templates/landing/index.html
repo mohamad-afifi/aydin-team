@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ app_name }} — Customer Orders &amp; Support Hub{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <span class="hero-badge">DESKORA Support Platform &middot; Version 0</span>
+  <h1>One Support Hub for Every Customer Order &amp; Problem.</h1>
+  <p>
+    Submit new orders, report technical or delivery issues, track real-time progress with a reference code,
+    and let the DESKORA support team resolve requests faster.
+  </p>
+  <div class="hero-actions">
+    <a class="btn btn-primary btn-lg" href="{{ url_for('landing.submit_order') }}">Place a Customer Order</a>
+    <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.report_problem') }}">Report a Problem</a>
+    <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.track') }}">Track Request</a>
+    {% if current_user and current_user['role'] in ('agent', 'admin') %}
+      <a class="btn btn-secondary btn-lg" href="{{ url_for('dashboard.overview') }}">Open Team Dashboard</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="grid grid-4" style="margin-bottom: 32px;">
+  <div class="stat-card">
+    <div class="stat-label">Orders Received</div>
+    <div class="stat-value">{{ stats.total_orders }}</div>
+    <div class="stat-sub">Tracked with live status updates</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active Problems</div>
+    <div class="stat-value">{{ stats.active_tickets }}</div>
+    <div class="stat-sub">Currently handled by support</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Resolved Tickets</div>
+    <div class="stat-value">{{ stats.resolved_tickets }}</div>
+    <div class="stat-sub">Closed with documented solutions</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Help Articles</div>
+    <div class="stat-value">{{ stats.faq_count }}</div>
+    <div class="stat-sub">Self-service FAQ answers</div>
+  </div>
+</section>
+
+<section class="grid grid-3" style="margin-bottom: 36px;">
+  <div class="card">
+    <h2 class="card-title" style="margin-bottom:10px;">1. Submit Customer Orders</h2>
+    <p class="muted">
+      Place service or product orders directly into the support queue. Receive an instant
+      <code>ORD-xxxx</code> reference code for live tracking.
+    </p>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('landing.submit_order') }}">Go to Order Form &rarr;</a>
+  </div>
+  <div class="card">
+    <h2 class="card-title" style="margin-bottom:10px;">2. Report Any Problem</h2>
+    <p class="muted">
+      Facing a technical, billing, delivery, or account issue? Open a prioritized support ticket
+      and optionally link it to your order code.
+    </p>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('landing.report_problem') }}">Report a Problem &rarr;</a>
+  </div>
+  <div class="card">
+    <h2 class="card-title" style="margin-bottom:10px;">3. Support Team Operations</h2>
+    <p class="muted">
+      Support agents triage incoming orders and problems, assign owners, reply to customers,
+      and maintain the public FAQ knowledge base.
+    </p>
+    {% if current_user and current_user['role'] in ('agent', 'admin') %}
+      <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard.overview') }}">Open Dashboard &rarr;</a>
+    {% else %}
+      <a class="btn btn-primary btn-sm" href="{{ url_for('auth.login') }}">Support Team Sign In &rarr;</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Frequently Asked Questions</h2>
+      <p class="muted" style="margin:4px 0 0; font-size:0.9rem;">Quick answers from our support team</p>
+    </div>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('faq.list_faqs') }}">View All FAQs</a>
+  </div>
+  {% for faq in featured_faqs %}
+    <div class="faq-item {% if not loop.first %}collapsed{% endif %}">
+      <button type="button" class="faq-question" aria-expanded="{{ 'true' if loop.first else 'false' }}">
+        <span>{{ faq['question'] }}</span>
+        <span class="faq-toggle">{{ '−' if loop.first else '+' }}</span>
+      </button>
+      <div class="faq-answer">{{ faq['answer'] }}</div>
+    </div>
+  {% else %}
+    <p class="muted">No FAQs published yet.</p>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Problems &amp; Support Tickets - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Customer Problems &amp; Tickets</h1>
+    <p>Triage reported issues, assign owners, and track resolution progress.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('landing.report_problem') }}">+ Log Ticket</a>
+</div>
+
+<div class="subnav">
+  <a href="{{ url_for('dashboard.overview') }}">Overview</a>
+  <a href="{{ url_for('dashboard.orders_list') }}">Customer Orders</a>
+  <a class="active" href="{{ url_for('dashboard.tickets_list') }}">Problems &amp; Tickets</a>
+  <a href="{{ url_for('faq.manage') }}">FAQ Management</a>
+</div>
+
+<form method="get" class="filter-bar">
+  <input type="text" name="q" class="form-control" value="{{ filters.q }}" placeholder="Search code, customer, or subject..." />
+  <select name="status" class="form-control">
+    <option value="">All Statuses</option>
+    {% for s in statuses %}
+      <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s.replace('_', ' ')|capitalize }}</option>
+    {% endfor %}
+  </select>
+  <select name="priority" class="form-control">
+    <option value="">All Priorities</option>
+    {% for p in priorities %}
+      <option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+    {% endfor %}
+  </select>
+  <select name="category" class="form-control">
+    <option value="">All Categories</option>
+    {% for c in categories %}
+      <option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-primary">Filter</button>
+  {% if filters.q or filters.status or filters.priority or filters.category %}
+    <a class="btn btn-ghost" href="{{ url_for('dashboard.tickets_list') }}">Reset</a>
+  {% endif %}
+</form>
+
+<div class="card">
+  {% if tickets %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Subject &amp; Customer</th>
+            <th>Category</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Assigned To</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in tickets %}
+            <tr>
+              <td><span class="code-pill">{{ t['ticket_code'] }}</span></td>
+              <td>
+                <strong>{{ t['subject'] }}</strong><br />
+                <span class="muted" style="font-size:0.82rem;">
+                  {{ t['customer_name'] }}
+                  {% if t['order_code'] %}&middot; Order {{ t['order_code'] }}{% endif %}
+                </span>
+              </td>
+              <td>{{ t['category'] }}</td>
+              <td><span class="badge badge-{{ t['priority'] }}">{{ t['priority'] }}</span></td>
+              <td><span class="badge badge-{{ t['status'] }}">{{ t['status'].replace('_', ' ') }}</span></td>
+              <td>{{ t['assignee_name'] or 'Unassigned' }}</td>
+              <td><a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.ticket_detail', ticket_id=t['id']) }}">Open</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">No tickets match your current filters.</div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}My Account - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ current_user['full_name'] }}</h1>
+    <p>{{ current_user['email'] }} &middot; Role: <strong>{{ current_user['role']|capitalize }}</strong> &middot; {{ current_user['department'] }}</p>
+  </div>
+  <div style="display:flex; gap:10px;">
+    <a class="btn btn-primary" href="{{ url_for('landing.submit_order') }}">New Order</a>
+    <a class="btn btn-secondary" href="{{ url_for('landing.report_problem') }}">Report Problem</a>
+    {% if current_user['role'] in ('agent', 'admin') %}
+      <a class="btn btn-secondary" href="{{ url_for('dashboard.overview') }}">Team Dashboard</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">My Orders ({{ orders|length }})</h2>
+    </div>
+    {% if orders %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Item</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for order in orders %}
+              <tr>
+                <td><span class="code-pill">{{ order['order_code'] }}</span></td>
+                <td>{{ order['service_item'] }} (&times;{{ order['quantity'] }})</td>
+                <td><span class="badge badge-{{ order['status'] }}">{{ order['status'] }}</span></td>
+                <td><a href="{{ url_for('landing.track', code=order['order_code']) }}">Track</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">You haven't submitted any orders yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">My Support Tickets ({{ tickets|length }})</h2>
+    </div>
+    {% if tickets %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Subject</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ticket in tickets %}
+              <tr>
+                <td><span class="code-pill">{{ ticket['ticket_code'] }}</span></td>
+                <td>{{ ticket['subject'] }}</td>
+                <td><span class="badge badge-{{ ticket['status'] }}">{{ ticket['status'].replace('_', ' ') }}</span></td>
+                <td><a href="{{ url_for('landing.track', code=ticket['ticket_code']) }}">Track</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">You haven't reported any support problems yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

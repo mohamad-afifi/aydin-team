@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}FAQ &amp; Help Center - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>FAQ &amp; Help Center</h1>
+    <p>Search common questions about placing orders, reporting problems, and tracking requests.</p>
+  </div>
+  <div style="display:flex; gap:10px;">
+    {% if current_user and current_user['role'] in ('agent', 'admin') %}
+      <a class="btn btn-primary" href="{{ url_for('faq.manage') }}">Manage FAQs</a>
+    {% endif %}
+    <a class="btn btn-secondary" href="{{ url_for('landing.report_problem') }}">Still need help?</a>
+  </div>
+</div>
+
+<form method="get" action="{{ url_for('faq.list_faqs') }}" class="filter-bar">
+  <input type="text" name="q" class="form-control" value="{{ search_query }}" placeholder="Search questions or keywords..." />
+  <select name="category" class="form-control">
+    <option value="">All Categories</option>
+    {% for cat in categories %}
+      <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-primary">Search</button>
+  {% if search_query or selected_category %}
+    <a class="btn btn-ghost" href="{{ url_for('faq.list_faqs') }}">Reset</a>
+  {% endif %}
+</form>
+
+{% if faqs %}
+  {% for faq in faqs %}
+    <div class="faq-item {% if not loop.first %}collapsed{% endif %}">
+      <button type="button" class="faq-question" aria-expanded="{{ 'true' if loop.first else 'false' }}">
+        <span>
+          <span class="badge badge-medium" style="margin-right:8px;">{{ faq['category'] }}</span>
+          {{ faq['question'] }}
+        </span>
+        <span class="faq-toggle">{{ '−' if loop.first else '+' }}</span>
+      </button>
+      <div class="faq-answer">{{ faq['answer'] }}</div>
+    </div>
+  {% endfor %}
+{% else %}
+  <div class="card empty-state">
+    <h3>No matching FAQ entries found</h3>
+    <p>Try another search term or submit your question directly to our support team.</p>
+    <a class="btn btn-primary" href="{{ url_for('landing.report_problem') }}">Contact Support</a>
+  </div>
+{% endif %}
+{% endblock %}

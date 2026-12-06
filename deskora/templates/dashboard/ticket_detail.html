@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Ticket {{ ticket['ticket_code'] }} - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="code-pill">{{ ticket['ticket_code'] }}</span>
+    <h1 style="margin-top:8px;">{{ ticket['subject'] }}</h1>
+    <p>Reported by {{ ticket['customer_name'] }} ({{ ticket['customer_email'] }})</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('dashboard.tickets_list') }}">&larr; Back to Tickets</a>
+</div>
+
+<div class="detail-layout">
+  <div style="display:flex; flex-direction:column; gap:20px;">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Problem Report</h2>
+        <div style="display:flex; gap:8px;">
+          <span class="badge badge-{{ ticket['status'] }}">{{ ticket['status'].replace('_', ' ') }}</span>
+          <span class="badge badge-{{ ticket['priority'] }}">{{ ticket['priority'] }} priority</span>
+        </div>
+      </div>
+
+      <div class="meta-list">
+        <div class="meta-item"><span>Category</span><strong>{{ ticket['category'] }}</strong></div>
+        <div class="meta-item">
+          <span>Related Order</span>
+          <strong>
+            {% if related_order %}
+              <a href="{{ url_for('dashboard.order_detail', order_id=related_order['id']) }}">{{ ticket['order_code'] }}</a>
+            {% else %}
+              {{ ticket['order_code'] or 'None' }}
+            {% endif %}
+          </strong>
+        </div>
+        <div class="meta-item"><span>Created</span><strong>{{ ticket['created_at'] }}</strong></div>
+        <div class="meta-item"><span>Updated</span><strong>{{ ticket['updated_at'] }}</strong></div>
+      </div>
+
+      <p>{{ ticket['description'] }}</p>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title" style="margin-bottom:16px;">Conversation &amp; Internal Notes ({{ comments|length }})</h2>
+
+      {% if comments %}
+        <div class="comment-list">
+          {% for c in comments %}
+            <div class="comment-item {% if c['is_internal'] %}internal{% endif %}">
+              <div class="comment-meta">
+                <div>
+                  <strong>{{ c['author_name'] }}</strong>
+                  <span class="muted">({{ c['author_role']|capitalize }})</span>
+                  {% if c['is_internal'] %}
+                    <span class="badge badge-internal" style="margin-left:6px;">Internal Note</span>
+                  {% endif %}
+                </div>
+                <span>{{ c['created_at'] }}</span>
+              </div>
+              <div>{{ c['body'] }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted" style="margin-bottom:18px;">No replies or internal notes yet.</p>
+      {% endif %}
+
+      <form method="post">
+        <input type="hidden" name="action" value="comment" />
+        <div class="form-group">
+          <label for="reply-body">Add Reply or Internal Note</label>
+          <textarea id="reply-body" name="body" class="form-control" required placeholder="Write a response visible on customer tracking, or mark as internal note..."></textarea>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+          <label class="form-check">
+            <input type="checkbox" name="is_internal" />
+            Internal team note only (hidden from customer tracking)
+          </label>
+          <button type="submit" class="btn btn-primary">Post Message</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title" style="margin-bottom:14px;">Ticket Controls</h2>
+    <form method="post">
+      <input type="hidden" name="action" value="update" />
+      <div class="form-group">
+        <label for="status">Status</label>
+        <select id="status" name="status" class="form-control">
+          {% for s in statuses %}
+            <option value="{{ s }}" {% if ticket['status'] == s %}selected{% endif %}>{{ s.replace('_', ' ')|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="priority">Priority</label>
+        <select id="priority" name="priority" class="form-control">
+          {% for p in priorities %}
+            <option value="{{ p }}" {% if ticket['priority'] == p %}selected{% endif %}>{{ p|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="assigned_to">Assigned Support Agent</label>
+        <select id="assigned_to" name="assigned_to" class="form-control">
+          <option value="">Unassigned</option>
+          {% for member in staff_members %}
+            <option value="{{ member['id'] }}" {% if ticket['assigned_to'] == member['id'] %}selected{% endif %}>
+              {{ member['full_name'] }} ({{ member['role'] }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Update Ticket</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Track Request - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Track an Order or Support Ticket</h1>
+    <p>Enter your reference code (e.g., <code>ORD-1001</code> or <code>TCK-2001</code>) to check live status.</p>
+  </div>
+</div>
+
+<form method="get" action="{{ url_for('landing.track') }}" class="filter-bar" style="max-width: 680px;">
+  <input type="text" name="code" class="form-control" value="{{ code }}" placeholder="Enter ORD-1001 or TCK-2001" required />
+  <button type="submit" class="btn btn-primary">Track Status</button>
+</form>
+
+{% if not_found %}
+  <div class="card empty-state" style="max-width: 680px;">
+    <h2 style="margin-top:0;">No record found for <code>{{ code }}</code></h2>
+    <p>Double-check your reference code. Order codes start with <code>ORD-</code> and problem tickets start with <code>TCK-</code>.</p>
+  </div>
+{% elif record_type == 'order' %}
+  <div class="card" style="max-width: 780px;">
+    <div class="card-header">
+      <div>
+        <span class="code-pill">{{ record['order_code'] }}</span>
+        <h2 class="card-title" style="margin-top:8px;">{{ record['service_item'] }}</h2>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <span class="badge badge-{{ record['status'] }}">{{ record['status'].replace('_', ' ') }}</span>
+        <span class="badge badge-{{ record['priority'] }}">{{ record['priority'] }} priority</span>
+      </div>
+    </div>
+
+    <div class="meta-list">
+      <div class="meta-item"><span>Customer</span><strong>{{ record['customer_name'] }}</strong></div>
+      <div class="meta-item"><span>Quantity</span><strong>{{ record['quantity'] }}</strong></div>
+      <div class="meta-item"><span>Assigned Agent</span><strong>{{ record['assignee_name'] or 'Unassigned (In Queue)' }}</strong></div>
+      <div class="meta-item"><span>Submitted</span><strong>{{ record['created_at'] }}</strong></div>
+    </div>
+
+    {% if record['details'] %}
+      <p><strong>Order Details:</strong><br />{{ record['details'] }}</p>
+    {% endif %}
+
+    <div style="margin-top: 20px;">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('landing.report_problem', order_code=record['order_code']) }}">
+        Report a Problem with this Order
+      </a>
+    </div>
+  </div>
+{% elif record_type == 'ticket' %}
+  <div class="card" style="max-width: 780px;">
+    <div class="card-header">
+      <div>
+        <span class="code-pill">{{ record['ticket_code'] }}</span>
+        <h2 class="card-title" style="margin-top:8px;">{{ record['subject'] }}</h2>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <span class="badge badge-{{ record['status'] }}">{{ record['status'].replace('_', ' ') }}</span>
+        <span class="badge badge-{{ record['priority'] }}">{{ record['priority'] }} priority</span>
+      </div>
+    </div>
+
+    <div class="meta-list">
+      <div class="meta-item"><span>Customer</span><strong>{{ record['customer_name'] }}</strong></div>
+      <div class="meta-item"><span>Category</span><strong>{{ record['category'] }}</strong></div>
+      <div class="meta-item"><span>Assigned Agent</span><strong>{{ record['assignee_name'] or 'Awaiting Assignment' }}</strong></div>
+      <div class="meta-item"><span>Related Order</span><strong>{{ record['order_code'] or 'None' }}</strong></div>
+    </div>
+
+    <p><strong>Problem Description:</strong><br />{{ record['description'] }}</p>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin: 22px 0;" />
+    <h3 style="margin-top:0;">Support Team Updates ({{ comments|length }})</h3>
+    {% if comments %}
+      <div class="comment-list">
+        {% for c in comments %}
+          <div class="comment-item">
+            <div class="comment-meta">
+              <strong>{{ c['author_name'] }} ({{ c['author_role']|capitalize }})</strong>
+              <span>{{ c['created_at'] }}</span>
+            </div>
+            <div>{{ c['body'] }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">Our support team has received your ticket and will post an update soon.</p>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

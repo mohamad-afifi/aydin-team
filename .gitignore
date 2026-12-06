@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Flask / Database
+instance/
+*.db
+*.sqlite3
+
+# Environment
+.env
+
+# OS & Editors
+.DS_Store
+.vscode/
+.idea/
+.history/

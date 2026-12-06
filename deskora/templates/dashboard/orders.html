@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Customer Orders - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Customer Orders Queue</h1>
+    <p>Review, assign, and update the fulfillment status of incoming customer orders.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('landing.submit_order') }}">+ Create Order</a>
+</div>
+
+<div class="subnav">
+  <a href="{{ url_for('dashboard.overview') }}">Overview</a>
+  <a class="active" href="{{ url_for('dashboard.orders_list') }}">Customer Orders</a>
+  <a href="{{ url_for('dashboard.tickets_list') }}">Problems &amp; Tickets</a>
+  <a href="{{ url_for('faq.manage') }}">FAQ Management</a>
+</div>
+
+<form method="get" class="filter-bar">
+  <input type="text" name="q" class="form-control" value="{{ filters.q }}" placeholder="Search code, customer, or item..." />
+  <select name="status" class="form-control">
+    <option value="">All Statuses</option>
+    {% for s in statuses %}
+      <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s|capitalize }}</option>
+    {% endfor %}
+  </select>
+  <select name="priority" class="form-control">
+    <option value="">All Priorities</option>
+    {% for p in priorities %}
+      <option value="{{ p }}" {% if filters.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-primary">Filter</button>
+  {% if filters.q or filters.status or filters.priority %}
+    <a class="btn btn-ghost" href="{{ url_for('dashboard.orders_list') }}">Reset</a>
+  {% endif %}
+</form>
+
+<div class="card">
+  {% if orders %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Customer</th>
+            <th>Product / Service</th>
+            <th>Qty</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Assigned To</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in orders %}
+            <tr>
+              <td><span class="code-pill">{{ o['order_code'] }}</span></td>
+              <td>
+                <strong>{{ o['customer_name'] }}</strong><br />
+                <span class="muted" style="font-size:0.82rem;">{{ o['customer_email'] }}</span>
+              </td>
+              <td>{{ o['service_item'] }}</td>
+              <td>{{ o['quantity'] }}</td>
+              <td><span class="badge badge-{{ o['priority'] }}">{{ o['priority'] }}</span></td>
+              <td><span class="badge badge-{{ o['status'] }}">{{ o['status'] }}</span></td>
+              <td>{{ o['assignee_name'] or 'Unassigned' }}</td>
+              <td><a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.order_detail', order_id=o['id']) }}">Manage</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">No orders match your current filters.</div>
+  {% endif %}
+</div>
+{% endblock %}

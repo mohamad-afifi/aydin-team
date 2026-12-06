@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Server Error - {{ app_name }}{% endblock %}
+{% block content %}
+<div class="card empty-state" style="max-width: 560px; margin: 40px auto;">
+  <h1 style="margin-top:0;">500 — Unexpected Error</h1>
+  <p>Something went wrong on our side. Please try again or contact the DESKORA support team.</p>
+  <a class="btn btn-primary" href="{{ url_for('landing.index') }}">Return to DESKORA Home</a>
+</div>
+{% endblock %}

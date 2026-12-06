@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Place Order - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Place a Customer Order</h1>
+    <p>Submit a new product or service order directly to the DESKORA support team.</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('landing.track') }}">Already have an order code?</a>
+</div>
+
+<div class="card" style="max-width: 780px;">
+  <form method="post" action="{{ url_for('landing.submit_order') }}">
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="customer_name">Full Name *</label>
+        <input id="customer_name" name="customer_name" class="form-control" required
+               value="{{ form.get('customer_name') or (current_user['full_name'] if current_user else '') }}"
+               placeholder="e.g. Layla Hassan" />
+      </div>
+      <div class="form-group">
+        <label for="customer_email">Email Address *</label>
+        <input id="customer_email" name="customer_email" type="email" class="form-control" required
+               value="{{ form.get('customer_email') or (current_user['email'] if current_user else '') }}"
+               placeholder="you@company.com" />
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="customer_phone">Phone Number</label>
+        <input id="customer_phone" name="customer_phone" class="form-control"
+               value="{{ form.get('customer_phone', '') }}"
+               placeholder="+90 555 000 0000" />
+      </div>
+      <div class="form-group">
+        <label for="priority">Priority Level</label>
+        <select id="priority" name="priority" class="form-control">
+          {% for p in ['low', 'medium', 'high', 'urgent'] %}
+            <option value="{{ p }}" {% if (form.get('priority') or 'medium') == p %}selected{% endif %}>{{ p|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="service_item">Product or Service Item *</label>
+        <input id="service_item" name="service_item" class="form-control" required
+               value="{{ form.get('service_item', '') }}"
+               placeholder="e.g. Enterprise Onboarding Pack, Workstation Bundle" />
+      </div>
+      <div class="form-group">
+        <label for="quantity">Quantity *</label>
+        <input id="quantity" name="quantity" type="number" min="1" class="form-control" required
+               value="{{ form.get('quantity', '1') }}" />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="details">Order Details &amp; Delivery Notes</label>
+      <textarea id="details" name="details" class="form-control"
+                placeholder="Include delivery address, target timeline, or special setup requirements...">{{ form.get('details', '') }}</textarea>
+    </div>
+
+    <div style="display:flex; gap:12px; align-items:center;">
+      <button type="submit" class="btn btn-primary btn-lg">Submit Order</button>
+      <a class="btn btn-ghost" href="{{ url_for('landing.index') }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

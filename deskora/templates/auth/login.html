@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Sign In - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="card auth-box">
+  <h1 style="margin-top:0; font-size:1.55rem;">Sign In to DESKORA</h1>
+  <p class="muted" style="margin-top:4px;">Access your customer portal or the support team dashboard.</p>
+
+  <form method="post" action="{{ url_for('auth.login', next=request.args.get('next', '')) }}">
+    <div class="form-group">
+      <label for="login-email">Email Address</label>
+      <input id="login-email" name="email" type="email" class="form-control" required placeholder="name@deskora.io" />
+    </div>
+    <div class="form-group">
+      <label for="login-password">Password</label>
+      <input id="login-password" name="password" type="password" class="form-control" required placeholder="Enter password" />
+    </div>
+    <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
+  </form>
+
+  <p class="muted" style="text-align:center; margin-top:16px; font-size:0.9rem;">
+    New customer? <a href="{{ url_for('auth.register') }}">Create an account</a>
+  </p>
+
+  <div class="demo-box">
+    <strong>Version 0 Demo Accounts (click to fill):</strong>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+      <button type="button" class="btn btn-secondary btn-sm"
+              data-demo-email="mohamad@deskora.io" data-demo-password="deskora123">
+        Team Lead (Admin)
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm"
+              data-demo-email="ahmed@deskora.io" data-demo-password="deskora123">
+        Support Agent
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm"
+              data-demo-email="customer@example.com" data-demo-password="customer123">
+        Customer
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}

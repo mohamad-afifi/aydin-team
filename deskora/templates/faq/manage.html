@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}FAQ Management - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>FAQ Management</h1>
+    <p>Create, update, publish, or remove knowledge base entries for DESKORA customers.</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('faq.list_faqs') }}">View Public FAQ</a>
+</div>
+
+<div class="subnav">
+  <a href="{{ url_for('dashboard.overview') }}">Overview</a>
+  <a href="{{ url_for('dashboard.orders_list') }}">Customer Orders</a>
+  <a href="{{ url_for('dashboard.tickets_list') }}">Problems &amp; Tickets</a>
+  <a class="active" href="{{ url_for('faq.manage') }}">FAQ Management</a>
+</div>
+
+<div class="detail-layout">
+  <div>
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Existing FAQs ({{ faqs|length }})</h2>
+      </div>
+      {% for faq in faqs %}
+        <div style="border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:14px;">
+          <form method="post" action="{{ url_for('faq.edit_faq', faq_id=faq['id']) }}">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>Question</label>
+                <input name="question" class="form-control" required value="{{ faq['question'] }}" />
+              </div>
+              <div class="form-group">
+                <label>Category</label>
+                <select name="category" class="form-control">
+                  {% for cat in categories %}
+                    <option value="{{ cat }}" {% if faq['category'] == cat %}selected{% endif %}>{{ cat }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Answer</label>
+              <textarea name="answer" class="form-control" required>{{ faq['answer'] }}</textarea>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+              <label class="form-check">
+                <input type="checkbox" name="is_published" {% if faq['is_published'] %}checked{% endif %} />
+                Published on public Help Center
+              </label>
+              <div style="display:flex; gap:8px;">
+                <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+              </div>
+            </div>
+          </form>
+          <form method="post" action="{{ url_for('faq.delete_faq', faq_id=faq['id']) }}" style="margin-top:8px; text-align:right;">
+            <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--danger);">Delete Entry</button>
+          </form>
+        </div>
+      {% else %}
+        <p class="muted">No FAQ entries yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title" style="margin-bottom:14px;">Add New FAQ</h2>
+    <form method="post" action="{{ url_for('faq.create_faq') }}">
+      <div class="form-group">
+        <label for="new-question">Question *</label>
+        <input id="new-question" name="question" class="form-control" required placeholder="How do customers...?" />
+      </div>
+      <div class="form-group">
+        <label for="new-category">Category</label>
+        <select id="new-category" name="category" class="form-control">
+          {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="new-answer">Answer *</label>
+        <textarea id="new-answer" name="answer" class="form-control" required placeholder="Provide a clear step-by-step answer..."></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-check">
+          <input type="checkbox" name="is_published" checked />
+          Publish immediately
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Create FAQ Entry</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Team Dashboard - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Support Team Dashboard</h1>
+    <p>Monitor incoming customer orders, triage urgent problems, and balance team workload.</p>
+  </div>
+  <div style="display:flex; gap:10px;">
+    <a class="btn btn-secondary" href="{{ url_for('landing.submit_order') }}">+ New Order</a>
+    <a class="btn btn-primary" href="{{ url_for('landing.report_problem') }}">+ Log Problem</a>
+  </div>
+</div>
+
+<div class="subnav">
+  <a class="active" href="{{ url_for('dashboard.overview') }}">Overview</a>
+  <a href="{{ url_for('dashboard.orders_list') }}">Customer Orders ({{ metrics.total_orders }})</a>
+  <a href="{{ url_for('dashboard.tickets_list') }}">Problems &amp; Tickets ({{ metrics.total_tickets }})</a>
+  <a href="{{ url_for('faq.manage') }}">FAQ Management ({{ metrics.faq_count }})</a>
+</div>
+
+<section class="grid grid-4" style="margin-bottom: 26px;">
+  <div class="stat-card">
+    <div class="stat-label">Pending Orders</div>
+    <div class="stat-value">{{ metrics.pending_orders }}</div>
+    <div class="stat-sub">{{ metrics.processing_orders }} processing &middot; {{ metrics.completed_orders }} completed</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Open Problems</div>
+    <div class="stat-value">{{ metrics.open_tickets }}</div>
+    <div class="stat-sub">{{ metrics.in_progress_tickets }} currently in progress</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Urgent Queue</div>
+    <div class="stat-value" style="color: {% if metrics.urgent_tickets > 0 %}var(--danger){% else %}var(--success){% endif %};">
+      {{ metrics.urgent_tickets }}
+    </div>
+    <div class="stat-sub">High-severity tickets needing attention</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Resolved Tickets</div>
+    <div class="stat-value">{{ metrics.resolved_tickets }}</div>
+    <div class="stat-sub">{{ metrics.faq_count }} published help articles</div>
+  </div>
+</section>
+
+<div class="grid grid-2" style="margin-bottom: 26px;">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Priority Problems &amp; Tickets</h2>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('dashboard.tickets_list') }}">View All &rarr;</a>
+    </div>
+    {% if recent_tickets %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ticket</th>
+              <th>Subject</th>
+              <th>Priority</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in recent_tickets %}
+              <tr>
+                <td><a href="{{ url_for('dashboard.ticket_detail', ticket_id=t['id']) }}"><span class="code-pill">{{ t['ticket_code'] }}</span></a></td>
+                <td>
+                  <strong>{{ t['subject'] }}</strong><br />
+                  <span class="muted" style="font-size:0.82rem;">{{ t['customer_name'] }} &middot; {{ t['assignee_name'] or 'Unassigned' }}</span>
+                </td>
+                <td><span class="badge badge-{{ t['priority'] }}">{{ t['priority'] }}</span></td>
+                <td><span class="badge badge-{{ t['status'] }}">{{ t['status'].replace('_', ' ') }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">No support tickets yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Recent Customer Orders</h2>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('dashboard.orders_list') }}">View All &rarr;</a>
+    </div>
+    {% if recent_orders %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Item &amp; Customer</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in recent_orders %}
+              <tr>
+                <td><a href="{{ url_for('dashboard.order_detail', order_id=o['id']) }}"><span class="code-pill">{{ o['order_code'] }}</span></a></td>
+                <td>
+                  <strong>{{ o['service_item'] }}</strong> (&times;{{ o['quantity'] }})<br />
+                  <span class="muted" style="font-size:0.82rem;">{{ o['customer_name'] }} &middot; {{ o['assignee_name'] or 'Unassigned' }}</span>
+                </td>
+                <td><span class="badge badge-{{ o['status'] }}">{{ o['status'] }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">No customer orders yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Support Team Workload</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Team Member</th>
+          <th>Role</th>
+          <th>Focus Area</th>
+          <th>Active Orders</th>
+          <th>Active Problems</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for member in team_workload %}
+          <tr>
+            <td><strong>{{ member['full_name'] }}</strong></td>
+            <td><span class="badge badge-medium">{{ member['role'] }}</span></td>
+            <td class="muted">{{ member['department'] }}</td>
+            <td>{{ member['active_orders'] }}</td>
+            <td>{{ member['active_tickets'] }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
