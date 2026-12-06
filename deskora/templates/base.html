@@ -20,6 +20,7 @@
         <a class="nav-link {% if request.endpoint == 'faq.list_faqs' %}active{% endif %}" href="{{ url_for('faq.list_faqs') }}">FAQ</a>
         {% if current_user and current_user['role'] in ('agent', 'admin') %}
           <a class="nav-link {% if request.blueprint == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard.overview') }}">Team Dashboard</a>
+          <a class="nav-link {% if request.blueprint == 'inbox' %}active{% endif %}" href="{{ url_for('inbox.index') }}">Unified Inbox</a>
         {% endif %}
       </nav>
 

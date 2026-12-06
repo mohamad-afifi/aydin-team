@@ -49,12 +49,14 @@ def create_app(config_name: str | None = None, test_config: dict | None = None) 
     from .auth.routes import auth_bp
     from .faq.routes import faq_bp
     from .dashboard.routes import dashboard_bp
+    from .inbox.routes import inbox_bp
     from .api.routes import api_bp
 
     app.register_blueprint(landing_bp)
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(faq_bp, url_prefix="/faq")
     app.register_blueprint(dashboard_bp, url_prefix="/dashboard")
+    app.register_blueprint(inbox_bp, url_prefix="/dashboard/inbox")
     app.register_blueprint(api_bp, url_prefix="/api")
 
     # Error handlers

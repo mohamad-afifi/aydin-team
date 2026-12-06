@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}{{ record.reference_code }} - Unified Inbox - {{ app_name }}{% endblock %}
+
+{% macro field(label, value) -%}
+  <div class="meta-item"><span>{{ label }}</span><strong>{% if value not in (None, '') %}{{ value }}{% else %}<em class="muted">Not provided</em>{% endif %}</strong></div>
+{%- endmacro %}
+
+{% block content %}
+{% set is_order = record.request_type == 'order' %}
+<div class="page-header">
+  <div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span class="code-pill">{{ record.reference_code }}</span>
+      {% if is_order %}<span class="type-badge type-order">Order</span>{% else %}<span class="type-badge type-ticket">Problem</span>{% endif %}
+      <span class="badge badge-{{ record.status }}">{{ record.status.replace('_', ' ') }}</span>
+      <span class="badge badge-{{ record.priority }}">{{ record.priority }} priority</span>
+    </div>
+    <h1 style="margin-top:10px;">{{ record.service_item if is_order else record.subject }}</h1>
+    <p>Submitted by {{ record.customer_name }} &middot; {{ record.created_at }}</p>
+  </div>
+  <a class="btn btn-secondary" href="{{ back }}">&larr; Back to Inbox</a>
+</div>
+
+<div class="detail-layout">
+  <div style="display:flex; flex-direction:column; gap:20px;">
+    <div class="card">
+      <h2 class="card-title">{{ 'Order Details' if is_order else 'Problem Report' }}</h2>
+      <div class="meta-list">
+        {{ field('Reference', record.reference_code) }}
+        {{ field('Customer', record.customer_name) }}
+        {{ field('Email', record.customer_email) }}
+        {% if is_order %}
+          {{ field('Phone', record.customer_phone) }}
+          {{ field('Product / Service', record.service_item) }}
+          {{ field('Quantity', record.quantity) }}
+        {% else %}
+          <div class="meta-item">
+            <span>Related Order</span>
+            <strong>
+              {% if record.related_order %}
+                <a href="{{ url_for('inbox.detail', request_type='order', request_id=record.related_order.id, back=back) }}">{{ record.order_code }}</a>
+              {% elif record.order_code %}
+                {{ record.order_code }} <em class="muted">(no matching order)</em>
+              {% else %}
+                <em class="muted">Not provided</em>
+              {% endif %}
+            </strong>
+          </div>
+          {{ field('Category', record.category) }}
+        {% endif %}
+        {{ field('Priority', record.priority|capitalize) }}
+        {{ field('Status', record.status.replace('_', ' ')|capitalize) }}
+        {{ field('Assigned Agent', record.assignee_name or 'Unassigned') }}
+        {{ field('Submitted', record.created_at) }}
+        {{ field('Last Updated', record.updated_at) }}
+      </div>
+
+      {% if is_order %}
+        <h3 class="section-label">Order details &amp; delivery notes</h3>
+        {% if record.details %}<p class="pre-wrap">{{ record.details }}</p>{% else %}<p class="muted">No additional details were provided.</p>{% endif %}
+      {% else %}
+        <h3 class="section-label">Problem summary</h3>
+        <p><strong>{{ record.subject }}</strong></p>
+        <h3 class="section-label">Detailed description</h3>
+        <p class="pre-wrap">{{ record.description }}</p>
+        <p class="muted small">Attachments: not supported by the current Report Problem form.</p>
+      {% endif %}
+    </div>
+
+    {% if is_order %}
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:12px;">Related Problems ({{ record.related_tickets|length }})</h2>
+        {% if record.related_tickets %}
+          <ul class="related-list">
+            {% for t in record.related_tickets %}
+              <li>
+                <a class="code-pill" href="{{ url_for('inbox.detail', request_type='ticket', request_id=t.id, back=back) }}">{{ t.ticket_code }}</a>
+                {{ t.subject }}
+                <span class="badge badge-{{ t.status }}">{{ t.status.replace('_', ' ') }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">No problems have been reported for this order.</p>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:6px;">Activity &amp; Internal Notes</h2>
+        <p class="muted small" style="margin-top:0;">Internal notes are private to the support team and never shown on customer tracking.</p>
+        {% if record.comments %}
+          <div class="comment-list">
+            {% for c in record.comments %}
+              <div class="comment-item {% if c.is_internal %}internal{% endif %}">
+                <div class="comment-meta">
+                  <div>
+                    <strong>{{ c.author_name }}</strong>
+                    <span class="muted">({{ c.author_role|capitalize }})</span>
+                    {% if c.is_internal %}<span class="badge badge-internal" style="margin-left:6px;">Internal Note</span>{% else %}<span class="badge badge-medium" style="margin-left:6px;">Customer reply</span>{% endif %}
+                  </div>
+                  <span>{{ c.created_at }}</span>
+                </div>
+                <div class="pre-wrap">{{ c.body }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="muted">No activity yet.</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('inbox.add_note', ticket_id=record.id) }}">
+          <input type="hidden" name="back" value="{{ back }}" />
+          <div class="form-group">
+            <label for="note-body">Add internal note</label>
+            <textarea id="note-body" name="body" class="form-control" required maxlength="4000" placeholder="Visible to the support team only..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-secondary">Add Internal Note</button>
+          <a class="btn btn-ghost" href="{{ url_for('dashboard.ticket_detail', ticket_id=record.id) }}">Reply to customer &rarr;</a>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title" style="margin-bottom:14px;">Manage Request</h2>
+    <form method="post" action="{{ url_for('inbox.update', request_type=record.request_type, request_id=record.id) }}">
+      <input type="hidden" name="back" value="{{ back }}" />
+      <div class="form-group">
+        <label for="status">Status</label>
+        <select id="status" name="status" class="form-control">
+          {% for s in status_options %}
+            <option value="{{ s }}" {% if record.status == s %}selected{% endif %}>{{ s.replace('_', ' ')|capitalize }}{% if record.status == s %} (current){% endif %}</option>
+          {% endfor %}
+        </select>
+        <small class="muted">Only valid next steps for this {{ 'order' if is_order else 'problem' }} are listed.</small>
+      </div>
+      <div class="form-group">
+        <label for="priority">Priority</label>
+        <select id="priority" name="priority" class="form-control">
+          {% for p in priorities %}
+            <option value="{{ p }}" {% if record.priority == p %}selected{% endif %}>{{ p|capitalize }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="assigned_to">Assigned Agent</label>
+        <select id="assigned_to" name="assigned_to" class="form-control">
+          <option value="">Unassigned</option>
+          {% for m in staff %}
+            <option value="{{ m['id'] }}" {% if record.assigned_to == m['id'] %}selected{% endif %}>{{ m['full_name'] }} ({{ m['role'] }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if is_order %}
+        <div class="form-group">
+          <label for="staff_notes">Internal Notes</label>
+          <textarea id="staff_notes" name="staff_notes" class="form-control" maxlength="4000" placeholder="Private to the support team">{{ record.staff_notes }}</textarea>
+        </div>
+      {% endif %}
+      <button type="submit" class="btn btn-primary" style="width:100%;">Save Changes</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -266,4 +266,18 @@ document.addEventListener("DOMContentLoaded", () => {
       input.focus();
     });
   });
+
+  // Unified Inbox: show loading state and auto-submit filter dropdowns
+  const filterForm = document.querySelector("[data-inbox-filters]");
+  const resultsCard = document.querySelector("[data-inbox-results]");
+  if (filterForm && resultsCard) {
+    const showLoading = () => resultsCard.classList.add("is-loading");
+    filterForm.addEventListener("submit", showLoading);
+    filterForm.querySelectorAll("select").forEach((select) => {
+      select.addEventListener("change", () => {
+        showLoading();
+        filterForm.submit();
+      });
+    });
+  }
 });
