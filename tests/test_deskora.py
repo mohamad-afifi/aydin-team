@@ -198,3 +198,37 @@ def test_rest_api_endpoints(client):
     staff_orders = client.get("/api/orders")
     assert staff_orders.status_code == 200
     assert len(staff_orders.get_json()["orders"]) >= 4
+
+
+def test_redesigned_login_page_and_next_redirect(client):
+    # Render login page with ?next=/dashboard/
+    resp = client.get("/auth/login?next=/dashboard/")
+    assert resp.status_code == 200
+    assert b"deskora" in resp.data
+    assert b"Good to see you again." in resp.data
+    assert b"ORD-1048" in resp.data
+    assert b"Everyday essentials" in resp.data
+    assert b"Continue" in resp.data
+    assert b'name="next" value="/dashboard/"' in resp.data
+    # Ensure no placeholder '#' links exist
+    assert b'href="#"' not in resp.data
+
+    # Invalid login preserves email & returns inline/flash error
+    bad = client.post(
+        "/auth/login?next=/dashboard/",
+        data={"email": "wrong@example.com", "password": "badpassword", "next": "/dashboard/"},
+        follow_redirects=True,
+    )
+    assert bad.status_code == 200
+    assert b"Invalid email or password." in bad.data
+    assert b'value="wrong@example.com"' in bad.data
+
+    # Valid staff login honors next=/dashboard/ redirect
+    good = client.post(
+        "/auth/login?next=/dashboard/",
+        data={"email": "mohamad@deskora.io", "password": "deskora123", "next": "/dashboard/"},
+        follow_redirects=False,
+    )
+    assert good.status_code == 302
+    assert good.headers["Location"].endswith("/dashboard/")
+

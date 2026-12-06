@@ -48,6 +48,49 @@ def register():
     return render_template("auth/register.html")
 
 
+def _build_order_preview(order_row=None) -> dict:
+    """Build compact order progress data from a real customer order when available,
+    falling back to the prototype example for unauthenticated sign-in views."""
+    if order_row is not None:
+        status = order_row["status"]
+        status_map = {
+            "pending": ("Placed", 0),
+            "processing": ("In progress", 1),
+            "completed": ("Completed", 2),
+            "cancelled": ("Cancelled", 0),
+        }
+        status_label, current_idx = status_map.get(status, ("In progress", 1))
+        step_names = ["Placed", "In progress", "Completed"]
+        milestones = [
+            {
+                "label": label,
+                "state": "done" if idx < current_idx else ("current" if idx == current_idx else "upcoming"),
+            }
+            for idx, label in enumerate(step_names)
+        ]
+        return {
+            "code": order_row["order_code"],
+            "item": order_row["service_item"],
+            "status": status_label,
+            "milestones": milestones,
+            "note": "A little more clarity at every step.",
+            "is_real": True,
+        }
+
+    return {
+        "code": "ORD-1048",
+        "item": "Everyday essentials",
+        "status": "On its way",
+        "milestones": [
+            {"label": "Placed", "state": "done"},
+            {"label": "Packed", "state": "done"},
+            {"label": "On its way", "state": "current"},
+        ],
+        "note": "A little more clarity at every step.",
+        "is_real": False,
+    }
+
+
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if g.get("user"):
@@ -55,27 +98,49 @@ def login():
             return redirect(url_for("dashboard.overview"))
         return redirect(url_for("auth.profile"))
 
+    next_url = request.args.get("next") or request.form.get("next") or ""
+    submitted_email = ""
+    field_errors = {}
+
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
-        next_url = request.args.get("next") or request.form.get("next")
+        submitted_email = email
 
-        db = get_db()
-        user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if not email or "@" not in email:
+            field_errors["email"] = "Please enter a valid email address."
+        if not password:
+            field_errors["password"] = "Please enter your password."
 
-        if user is None or not check_password_hash(user["password_hash"], password):
-            flash("Invalid email or password.", "danger")
+        if field_errors:
+            flash("Please check your email and password.", "danger")
         else:
-            session.clear()
-            session["user_id"] = user["id"]
-            flash(f"Signed in as {user['full_name']}.", "success")
-            if next_url and next_url.startswith("/"):
-                return redirect(next_url)
-            if user["role"] in ("agent", "admin"):
-                return redirect(url_for("dashboard.overview"))
-            return redirect(url_for("auth.profile"))
+            db = get_db()
+            user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
 
-    return render_template("auth/login.html")
+            if user is None or not check_password_hash(user["password_hash"], password):
+                flash("Invalid email or password.", "danger")
+                field_errors["credentials"] = "We couldn't match that email and password. Please try again."
+            else:
+                session.clear()
+                session["user_id"] = user["id"]
+                flash(f"Signed in as {user['full_name']}.", "success")
+                if next_url and next_url.startswith("/") and not next_url.startswith("//"):
+                    return redirect(next_url)
+                if user["role"] in ("agent", "admin"):
+                    return redirect(url_for("dashboard.overview"))
+                return redirect(url_for("auth.profile"))
+
+    # Use existing customer context when explicitly available (never leak arbitrary customer orders)
+    order_preview = _build_order_preview(None)
+
+    return render_template(
+        "auth/login.html",
+        next_url=next_url,
+        submitted_email=submitted_email,
+        field_errors=field_errors,
+        order_preview=order_preview,
+    )
 
 
 @auth_bp.route("/logout", methods=["POST", "GET"])

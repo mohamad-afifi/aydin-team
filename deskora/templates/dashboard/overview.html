@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Team Dashboard - {{ app_name }}{% endblock %}
+{% block title %}Team Dashboard &mdash; {{ app_name }}{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -20,28 +20,52 @@
   <a href="{{ url_for('faq.manage') }}">FAQ Management ({{ metrics.faq_count }})</a>
 </div>
 
-<section class="grid grid-4" style="margin-bottom: 26px;">
+{% set order_pct = ((metrics.completed_orders / metrics.total_orders) * 100)|round|int if metrics.total_orders else 0 %}
+{% set ticket_pct = ((metrics.resolved_tickets / metrics.total_tickets) * 100)|round|int if metrics.total_tickets else 0 %}
+
+<section class="grid grid-4" style="margin-bottom: 28px;">
   <div class="stat-card">
-    <div class="stat-label">Pending Orders</div>
+    <div class="stat-top">
+      <div class="stat-label">Pending Orders</div>
+      <span class="stat-dot" aria-hidden="true"></span>
+    </div>
     <div class="stat-value">{{ metrics.pending_orders }}</div>
     <div class="stat-sub">{{ metrics.processing_orders }} processing &middot; {{ metrics.completed_orders }} completed</div>
+    <div class="progress-track" title="{{ order_pct }}% orders completed">
+      <div class="progress-bar" style="width: {{ order_pct }}%;"></div>
+    </div>
   </div>
-  <div class="stat-card">
-    <div class="stat-label">Open Problems</div>
+
+  <div class="stat-card stat-warn">
+    <div class="stat-top">
+      <div class="stat-label">Open Problems</div>
+      <span class="stat-dot" aria-hidden="true"></span>
+    </div>
     <div class="stat-value">{{ metrics.open_tickets }}</div>
     <div class="stat-sub">{{ metrics.in_progress_tickets }} currently in progress</div>
+    <div class="progress-track" title="{{ ticket_pct }}% tickets resolved">
+      <div class="progress-bar" style="width: {{ ticket_pct }}%;"></div>
+    </div>
   </div>
-  <div class="stat-card">
-    <div class="stat-label">Urgent Queue</div>
-    <div class="stat-value" style="color: {% if metrics.urgent_tickets > 0 %}var(--danger){% else %}var(--success){% endif %};">
+
+  <div class="stat-card stat-danger">
+    <div class="stat-top">
+      <div class="stat-label">Urgent Queue</div>
+      <span class="stat-dot" aria-hidden="true"></span>
+    </div>
+    <div class="stat-value" style="color: {% if metrics.urgent_tickets > 0 %}var(--danger){% else %}var(--primary){% endif %};">
       {{ metrics.urgent_tickets }}
     </div>
     <div class="stat-sub">High-severity tickets needing attention</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-label">Resolved Tickets</div>
+
+  <div class="stat-card stat-success">
+    <div class="stat-top">
+      <div class="stat-label">Resolved Tickets</div>
+      <span class="stat-dot" aria-hidden="true"></span>
+    </div>
     <div class="stat-value">{{ metrics.resolved_tickets }}</div>
-    <div class="stat-sub">{{ metrics.faq_count }} published help articles</div>
+    <div class="stat-sub">{{ ticket_pct }}% resolution rate &middot; {{ metrics.faq_count }} FAQs</div>
   </div>
 </section>
 
@@ -120,6 +144,7 @@
 <div class="card">
   <div class="card-header">
     <h2 class="card-title">Support Team Workload</h2>
+    <span class="muted" style="font-size:0.85rem;">Live assignments across active queues</span>
   </div>
   <div class="table-wrap">
     <table>
@@ -135,11 +160,16 @@
       <tbody>
         {% for member in team_workload %}
           <tr>
-            <td><strong>{{ member['full_name'] }}</strong></td>
+            <td>
+              <span class="member-cell">
+                <span class="avatar">{{ member['full_name'][:2]|upper }}</span>
+                <strong>{{ member['full_name'] }}</strong>
+              </span>
+            </td>
             <td><span class="badge badge-medium">{{ member['role'] }}</span></td>
             <td class="muted">{{ member['department'] }}</td>
-            <td>{{ member['active_orders'] }}</td>
-            <td>{{ member['active_tickets'] }}</td>
+            <td><strong>{{ member['active_orders'] }}</strong></td>
+            <td><strong>{{ member['active_tickets'] }}</strong></td>
           </tr>
         {% endfor %}
       </tbody>

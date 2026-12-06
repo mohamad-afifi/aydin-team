@@ -1,66 +1,105 @@
 {% extends "base.html" %}
-{% block title %}{{ app_name }} — Customer Orders &amp; Support Hub{% endblock %}
+{% block title %}{{ app_name }} &mdash; Customer Orders &amp; Support{% endblock %}
 
 {% block content %}
 <section class="hero">
-  <span class="hero-badge">DESKORA Support Platform &middot; Version 0</span>
-  <h1>One Support Hub for Every Customer Order &amp; Problem.</h1>
-  <p>
-    Submit new orders, report technical or delivery issues, track real-time progress with a reference code,
-    and let the DESKORA support team resolve requests faster.
-  </p>
-  <div class="hero-actions">
-    <a class="btn btn-primary btn-lg" href="{{ url_for('landing.submit_order') }}">Place a Customer Order</a>
-    <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.report_problem') }}">Report a Problem</a>
-    <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.track') }}">Track Request</a>
-    {% if current_user and current_user['role'] in ('agent', 'admin') %}
-      <a class="btn btn-secondary btn-lg" href="{{ url_for('dashboard.overview') }}">Open Team Dashboard</a>
-    {% endif %}
+  <div class="hero-grid">
+    <div>
+      <span class="hero-badge">DESKORA Customer Support</span>
+      <h1>Orders, questions, and updates in one calm space.</h1>
+      <p>
+        Place a new order, report a problem, track live progress with your reference code,
+        and stay updated directly from the DESKORA support team.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary btn-lg" href="{{ url_for('landing.submit_order') }}">Place a Customer Order</a>
+        <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.report_problem') }}">Report a Problem</a>
+        <a class="btn btn-secondary btn-lg" href="{{ url_for('landing.track') }}">Track Request</a>
+        {% if current_user and current_user['role'] in ('agent', 'admin') %}
+          <a class="btn btn-secondary btn-lg" href="{{ url_for('dashboard.overview') }}">Open Team Dashboard</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="hero-panel">
+      <div class="hero-panel-title">Live Support Overview</div>
+      <div class="hero-panel-row">
+        <span>Orders received</span>
+        <strong>{{ stats.total_orders }}</strong>
+      </div>
+      <div class="hero-panel-row">
+        <span>Active problems</span>
+        <strong>{{ stats.active_tickets }}</strong>
+      </div>
+      <div class="hero-panel-row">
+        <span>Resolved tickets</span>
+        <strong>{{ stats.resolved_tickets }}</strong>
+      </div>
+      <div class="hero-panel-row">
+        <span>Help center articles</span>
+        <strong>{{ stats.faq_count }}</strong>
+      </div>
+    </div>
   </div>
 </section>
 
 <section class="grid grid-4" style="margin-bottom: 32px;">
   <div class="stat-card">
-    <div class="stat-label">Orders Received</div>
+    <div class="stat-top">
+      <div class="stat-label">Orders Received</div>
+      <span class="stat-dot" aria-hidden="true"></span>
+    </div>
     <div class="stat-value">{{ stats.total_orders }}</div>
     <div class="stat-sub">Tracked with live status updates</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-label">Active Problems</div>
+  <div class="stat-card stat-warn">
+    <div class="stat-top">
+      <div class="stat-label">Active Problems</div>
+      <span class="stat-dot" aria-hidden="true"></span>
+    </div>
     <div class="stat-value">{{ stats.active_tickets }}</div>
     <div class="stat-sub">Currently handled by support</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-label">Resolved Tickets</div>
+  <div class="stat-card stat-success">
+    <div class="stat-top">
+      <div class="stat-label">Resolved Tickets</div>
+      <span class="stat-dot" aria-hidden="true"></span>
+    </div>
     <div class="stat-value">{{ stats.resolved_tickets }}</div>
     <div class="stat-sub">Closed with documented solutions</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Help Articles</div>
+    <div class="stat-top">
+      <div class="stat-label">Help Articles</div>
+      <span class="stat-dot" aria-hidden="true"></span>
+    </div>
     <div class="stat-value">{{ stats.faq_count }}</div>
     <div class="stat-sub">Self-service FAQ answers</div>
   </div>
 </section>
 
 <section class="grid grid-3" style="margin-bottom: 36px;">
-  <div class="card">
-    <h2 class="card-title" style="margin-bottom:10px;">1. Submit Customer Orders</h2>
+  <div class="card card-interactive">
+    <span class="feature-num">Step 01</span>
+    <h2 class="card-title" style="margin-bottom:10px;">Submit Customer Orders</h2>
     <p class="muted">
-      Place service or product orders directly into the support queue. Receive an instant
-      <code>ORD-xxxx</code> reference code for live tracking.
+      Place service or product orders directly into the support queue and get an instant
+      <code>ORD-xxxx</code> code for live tracking.
     </p>
     <a class="btn btn-secondary btn-sm" href="{{ url_for('landing.submit_order') }}">Go to Order Form &rarr;</a>
   </div>
-  <div class="card">
-    <h2 class="card-title" style="margin-bottom:10px;">2. Report Any Problem</h2>
+  <div class="card card-interactive">
+    <span class="feature-num">Step 02</span>
+    <h2 class="card-title" style="margin-bottom:10px;">Report Any Problem</h2>
     <p class="muted">
-      Facing a technical, billing, delivery, or account issue? Open a prioritized support ticket
+      Facing a technical, billing, delivery, or account issue? Open a prioritized ticket
       and optionally link it to your order code.
     </p>
     <a class="btn btn-secondary btn-sm" href="{{ url_for('landing.report_problem') }}">Report a Problem &rarr;</a>
   </div>
-  <div class="card">
-    <h2 class="card-title" style="margin-bottom:10px;">3. Support Team Operations</h2>
+  <div class="card card-interactive">
+    <span class="feature-num">Step 03</span>
+    <h2 class="card-title" style="margin-bottom:10px;">Support Team Operations</h2>
     <p class="muted">
       Support agents triage incoming orders and problems, assign owners, reply to customers,
       and maintain the public FAQ knowledge base.
