@@ -13,6 +13,12 @@ class Config:
     APP_VERSION = "0.1.0"
     TESTING = False
 
+    # Google Gemini AI Sentiment Analysis (loaded from environment only; never hardcoded)
+    GEMINI_API_KEY = None
+    GEMINI_MODEL = None
+    SENTIMENT_MAX_LENGTH = 5000
+    SENTIMENT_RATE_LIMIT_PER_MIN = 20
+
 
 class DevelopmentConfig(Config):
     DEBUG = True
@@ -22,6 +28,7 @@ class TestingConfig(Config):
     TESTING = True
     DEBUG = False
     DATABASE = ":memory:"
+    SENTIMENT_RATE_LIMIT_PER_MIN = 0
 
 
 class ProductionConfig(Config):

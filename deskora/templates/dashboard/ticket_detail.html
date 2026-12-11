@@ -16,9 +16,14 @@
     <div class="card">
       <div class="card-header">
         <h2 class="card-title">Problem Report</h2>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <span class="badge badge-{{ ticket['status'] }}">{{ ticket['status'].replace('_', ' ') }}</span>
           <span class="badge badge-{{ ticket['priority'] }}">{{ ticket['priority'] }} priority</span>
+          <span
+            class="badge {% if ticket['sentiment'] %}badge-sentiment-{{ ticket['sentiment']|lower }}{% endif %}"
+            data-sentiment-header-badge="{{ ticket['id'] }}"
+            {% if not ticket['sentiment'] %}hidden{% endif %}
+          >{{ ticket['sentiment'] or '' }}</span>
         </div>
       </div>
 
@@ -39,6 +44,42 @@
       </div>
 
       <p>{{ ticket['description'] }}</p>
+
+      <div
+        class="sentiment-bar"
+        data-sentiment-widget
+        data-ticket-id="{{ ticket['id'] }}"
+        data-analyze-url="{{ url_for('api.analyze_sentiment') }}"
+        data-has-sentiment="{{ 'true' if ticket['sentiment'] else 'false' }}"
+      >
+        <div class="sentiment-bar-row">
+          <div class="sentiment-info">
+            <span class="sentiment-label">Customer Sentiment</span>
+            <span
+              class="badge {% if ticket['sentiment'] %}badge-sentiment-{{ ticket['sentiment']|lower }}{% endif %}"
+              data-sentiment-badge
+              {% if not ticket['sentiment'] %}hidden{% endif %}
+            >{{ ticket['sentiment'] or '' }}</span>
+            <span class="sentiment-meta" data-sentiment-empty {% if ticket['sentiment'] %}hidden{% endif %}>
+              Not analyzed yet
+            </span>
+            <span class="sentiment-meta" data-sentiment-meta {% if not ticket['sentiment_analyzed_at'] %}hidden{% endif %}>
+              {% if ticket['sentiment_analyzed_at'] %}Updated {{ ticket['sentiment_analyzed_at'] }}{% endif %}
+            </span>
+          </div>
+
+          <div class="sentiment-controls">
+            <span class="sentiment-loading" data-sentiment-loading role="status" aria-live="polite" hidden>
+              <span class="sentiment-spinner" aria-hidden="true"></span>
+              <span>Analyzing...</span>
+            </span>
+            <button type="button" class="btn btn-secondary btn-sm" data-sentiment-trigger>
+              {{ 'Re-analyze' if ticket['sentiment'] else 'Analyze Sentiment' }}
+            </button>
+          </div>
+        </div>
+        <div class="sentiment-error" data-sentiment-error role="alert" hidden></div>
+      </div>
     </div>
 
     <div class="card">

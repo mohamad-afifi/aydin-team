@@ -104,6 +104,7 @@ pytest -v
 - **JSON REST API:**
   - `GET /api/health` | `GET /api/stats` | `GET /api/faqs`
   - `GET/POST /api/orders` | `GET/POST /api/tickets`
+  - `POST /api/sentiment/analyze` — Staff-only AI Sentiment Analysis powered by Google Gemini (see [docs/SENTIMENT_ANALYSIS.md](docs/SENTIMENT_ANALYSIS.md))
 
 ---
 

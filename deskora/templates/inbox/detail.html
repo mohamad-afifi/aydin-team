@@ -14,6 +14,13 @@
       {% if is_order %}<span class="type-badge type-order">Order</span>{% else %}<span class="type-badge type-ticket">Problem</span>{% endif %}
       <span class="badge badge-{{ record.status }}">{{ record.status.replace('_', ' ') }}</span>
       <span class="badge badge-{{ record.priority }}">{{ record.priority }} priority</span>
+      {% if not is_order %}
+        <span
+          class="badge {% if record.sentiment %}badge-sentiment-{{ record.sentiment|lower }}{% endif %}"
+          data-sentiment-header-badge="{{ record.id }}"
+          {% if not record.sentiment %}hidden{% endif %}
+        >{{ record.sentiment or '' }}</span>
+      {% endif %}
     </div>
     <h1 style="margin-top:10px;">{{ record.service_item if is_order else record.subject }}</h1>
     <p>Submitted by {{ record.customer_name }} &middot; {{ record.created_at }}</p>
@@ -64,6 +71,42 @@
         <h3 class="section-label">Detailed description</h3>
         <p class="pre-wrap">{{ record.description }}</p>
         <p class="muted small">Attachments: not supported by the current Report Problem form.</p>
+
+        <div
+          class="sentiment-bar"
+          data-sentiment-widget
+          data-ticket-id="{{ record.id }}"
+          data-analyze-url="{{ url_for('api.analyze_sentiment') }}"
+          data-has-sentiment="{{ 'true' if record.sentiment else 'false' }}"
+        >
+          <div class="sentiment-bar-row">
+            <div class="sentiment-info">
+              <span class="sentiment-label">Customer Sentiment</span>
+              <span
+                class="badge {% if record.sentiment %}badge-sentiment-{{ record.sentiment|lower }}{% endif %}"
+                data-sentiment-badge
+                {% if not record.sentiment %}hidden{% endif %}
+              >{{ record.sentiment or '' }}</span>
+              <span class="sentiment-meta" data-sentiment-empty {% if record.sentiment %}hidden{% endif %}>
+                Not analyzed yet
+              </span>
+              <span class="sentiment-meta" data-sentiment-meta {% if not record.sentiment_analyzed_at %}hidden{% endif %}>
+                {% if record.sentiment_analyzed_at %}Updated {{ record.sentiment_analyzed_at }}{% endif %}
+              </span>
+            </div>
+
+            <div class="sentiment-controls">
+              <span class="sentiment-loading" data-sentiment-loading role="status" aria-live="polite" hidden>
+                <span class="sentiment-spinner" aria-hidden="true"></span>
+                <span>Analyzing...</span>
+              </span>
+              <button type="button" class="btn btn-secondary btn-sm" data-sentiment-trigger>
+                {{ 'Re-analyze' if record.sentiment else 'Analyze Sentiment' }}
+              </button>
+            </div>
+          </div>
+          <div class="sentiment-error" data-sentiment-error role="alert" hidden></div>
+        </div>
       {% endif %}
     </div>
 

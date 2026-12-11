@@ -280,4 +280,100 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
   }
+
+  // AI Sentiment Analysis widget (calls Deskora backend API only)
+  const SENTIMENT_CLASS_MAP = {
+    Angry: "badge-sentiment-angry",
+    Neutral: "badge-sentiment-neutral",
+    Happy: "badge-sentiment-happy",
+  };
+
+  function applySentimentBadge(el, sentiment) {
+    if (!el || !SENTIMENT_CLASS_MAP[sentiment]) return;
+    el.className = `badge ${SENTIMENT_CLASS_MAP[sentiment]}`;
+    el.textContent = sentiment;
+    el.hidden = false;
+  }
+
+  document.querySelectorAll("[data-sentiment-widget]").forEach((widget) => {
+    const triggerBtn = widget.querySelector("[data-sentiment-trigger]");
+    const badgeEl = widget.querySelector("[data-sentiment-badge]");
+    const emptyEl = widget.querySelector("[data-sentiment-empty]");
+    const metaEl = widget.querySelector("[data-sentiment-meta]");
+    const loadingEl = widget.querySelector("[data-sentiment-loading]");
+    const errorEl = widget.querySelector("[data-sentiment-error]");
+    const ticketId = Number(widget.dataset.ticketId || "0");
+    const analyzeUrl = widget.dataset.analyzeUrl || "/api/sentiment/analyze";
+    const headerBadge = ticketId
+      ? document.querySelector(`[data-sentiment-header-badge="${ticketId}"]`)
+      : null;
+
+    if (!triggerBtn || !ticketId) return;
+
+    triggerBtn.addEventListener("click", async () => {
+      const hasExisting = widget.dataset.hasSentiment === "true";
+
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+      }
+      triggerBtn.disabled = true;
+      if (loadingEl) loadingEl.hidden = false;
+
+      try {
+        const response = await fetch(analyzeUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            ticket_id: ticketId,
+            force: hasExisting,
+          }),
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        if (!response.ok || !SENTIMENT_CLASS_MAP[payload.sentiment]) {
+          const message =
+            payload.error ||
+            "Unable to analyze sentiment right now. Please try again.";
+          if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+          }
+          return;
+        }
+
+        applySentimentBadge(badgeEl, payload.sentiment);
+        applySentimentBadge(headerBadge, payload.sentiment);
+        if (emptyEl) emptyEl.hidden = true;
+
+        widget.dataset.hasSentiment = "true";
+        triggerBtn.textContent = "Re-analyze";
+
+        if (metaEl) {
+          const ts = payload.analyzed_at ? `Updated ${payload.analyzed_at}` : "Analyzed just now";
+          metaEl.textContent = payload.cached ? `${ts} (saved)` : ts;
+          metaEl.hidden = false;
+        }
+      } catch {
+        if (errorEl) {
+          errorEl.textContent =
+            "Network error while reaching Deskora. Please check your connection and try again.";
+          errorEl.hidden = false;
+        }
+      } finally {
+        if (loadingEl) loadingEl.hidden = true;
+        triggerBtn.disabled = false;
+      }
+    });
+  });
 });
