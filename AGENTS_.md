@@ -19,6 +19,72 @@ explicitly identify who purchases Deskora. Confirm this with the team
 before the final `AGENTS.md` is merged; do not present an assumed buyer
 as a confirmed fact.
 
+## 4. Tech & Structure
+
+### Technologies
+
+Deskora uses:
+- **Python 3.11+** — Main programming language.
+- **Flask** — Backend web framework.
+- **Werkzeug** — Authentication and web utilities.
+- **SQLite** — Database.
+- **Jinja2** — HTML templates.
+- **CSS and JavaScript** — Frontend styling and browser-side behavior.
+- **pytest** — Automated testing.
+
+### Main project structure
+
+- `run.py` — Starts the Flask application.
+- `pyproject.toml` — Project metadata and pytest configuration.
+- `requirements.txt` — Python dependencies.
+- `.env.example` — Example environment variable names and configuration.
+- `deskora/` — Main application package.
+- `tests/` — Automated application tests.
+- `instance/` — Local application data, including the SQLite database.
+
+### Backend structure (`deskora/`)
+
+- `__init__.py` — Creates the Flask application using `create_app()` and registers the feature blueprints.
+- `config.py` — Contains application configuration for development, testing, and production.
+- `database.py` — Handles SQLite connections, initialization, and seed data.
+- `schema.sql` — Defines database tables and indexes.
+
+Feature folders:
+
+- `landing/` — Public landing page, order submission, problem reporting, and request tracking.
+- `auth/` — Registration, login, logout, profiles, and authorization.
+- `faq/` — Public FAQ and staff FAQ management.
+- `dashboard/` — Staff dashboard and order/ticket management.
+- `inbox/` — Unified Support Inbox routes and business logic.
+- `api/` — JSON API endpoints.
+
+### Frontend structure
+
+- `deskora/templates/` — Jinja2 HTML templates, organized by application feature.
+- `deskora/static/` — CSS and JavaScript files:
+  - `style.css`
+  - `landing.css`
+  - `login.css`
+  - `app.js`
+
+### Database and data storage
+
+- Deskora uses SQLite to store application data.
+- `deskora/schema.sql` defines five tables: `users`, `orders`, `tickets`, `ticket_comments`, and `faqs`.
+- `deskora/database.py` manages database connections and initialization.
+- The default local database file is `instance/deskora.db`.
+- Database files and the `instance/` directory are ignored by Git.
+
+The Unified Support Inbox brings order and ticket records together for staff without replacing the existing database tables.
+
+### Tests
+
+- `tests/conftest.py` — Provides pytest fixtures and login helpers.
+- `tests/test_deskora.py` — Tests general application functionality.
+- `tests/test_inbox.py` — Tests Unified Support Inbox functionality.
+
+The project uses pytest to run its automated tests.
+
 ## 7. Rules for the agent
 
 -   Inspect the relevant repository files and documentation before
