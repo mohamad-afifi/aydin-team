@@ -1423,3 +1423,136 @@ tbody tr:hover {
     content: none;
   }
 }
+
+/* AI Sentiment Analysis */
+.badge-sentiment-angry {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.badge-sentiment-neutral {
+  background: #e5e7eb;
+  color: #374151;
+  border: 1px solid #d1d5db;
+}
+
+.badge-sentiment-happy {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+[data-theme="dark"] .badge-sentiment-angry {
+  background: #3b1818;
+  color: #fca5a5;
+  border-color: #7f1d1d;
+}
+
+[data-theme="dark"] .badge-sentiment-neutral {
+  background: #272e35;
+  color: #cbd5e1;
+  border-color: #3f4a56;
+}
+
+[data-theme="dark"] .badge-sentiment-happy {
+  background: #143322;
+  color: #86efac;
+  border-color: #166534;
+}
+
+.sentiment-bar {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.sentiment-bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sentiment-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sentiment-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.sentiment-meta {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.sentiment-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sentiment-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.sentiment-loading[hidden] {
+  display: none;
+}
+
+.sentiment-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: sentiment-spin 0.75s linear infinite;
+}
+
+@keyframes sentiment-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sentiment-error {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  border: 1px solid rgba(189, 121, 88, 0.45);
+  color: var(--danger-text);
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.sentiment-error[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .sentiment-bar-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .sentiment-controls {
+    width: 100%;
+  }
+}

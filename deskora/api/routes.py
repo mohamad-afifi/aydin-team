@@ -1,10 +1,37 @@
+from collections import defaultdict
+import time
+
 from flask import Blueprint, current_app, g, jsonify, request
+from deskora.ai.sentiment import (
+    VALID_SENTIMENTS,
+    SentimentServiceError,
+    analyze_message_sentiment,
+    build_ticket_analysis_text,
+    compute_message_hash,
+)
 from deskora.database import generate_order_code, generate_ticket_code, get_db
 
 api_bp = Blueprint("api", __name__)
 
 VALID_PRIORITIES = {"low", "medium", "high", "urgent"}
 VALID_CATEGORIES = {"Technical", "Billing", "Delivery", "Account", "Other"}
+_SENTIMENT_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
+
+
+def _check_sentiment_rate_limit(user_id: int) -> bool:
+    """Return True if the staff user is within the per-minute sentiment request limit."""
+    limit = int(current_app.config.get("SENTIMENT_RATE_LIMIT_PER_MIN", 20) or 0)
+    if limit <= 0:
+        return True
+    now = time.monotonic()
+    window_start = now - 60.0
+    timestamps = [ts for ts in _SENTIMENT_REQUEST_LOG[user_id] if ts >= window_start]
+    if len(timestamps) >= limit:
+        _SENTIMENT_REQUEST_LOG[user_id] = timestamps
+        return False
+    timestamps.append(now)
+    _SENTIMENT_REQUEST_LOG[user_id] = timestamps
+    return True
 
 
 def _row_to_dict(row):
@@ -167,3 +194,131 @@ def faqs_collection():
         "SELECT id, question, answer, category, updated_at FROM faqs WHERE is_published = 1 ORDER BY id ASC"
     ).fetchall()
     return jsonify({"faqs": [_row_to_dict(r) for r in rows]})
+
+
+@api_bp.route("/sentiment/analyze", methods=["POST"])
+def analyze_sentiment():
+    """Analyze customer message sentiment via Google Gemini (staff-only backend endpoint)."""
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    if not _check_sentiment_rate_limit(user["id"]):
+        return (
+            jsonify(
+                {
+                    "error": "Too many sentiment analysis requests. Please wait a minute and try again.",
+                    "code": "rate_limited",
+                }
+            ),
+            429,
+        )
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON request body.", "code": "invalid_input"}), 400
+
+    ticket_id_raw = data.get("ticket_id")
+    force = bool(data.get("force", False))
+
+    if ticket_id_raw is not None:
+        try:
+            ticket_id = int(ticket_id_raw)
+            if ticket_id <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid ticket_id.", "code": "invalid_input"}), 400
+
+        db = get_db()
+        ticket = db.execute(
+            """
+            SELECT id, subject, description, company_id, sentiment, sentiment_analyzed_at, sentiment_text_hash
+            FROM tickets
+            WHERE id = ?
+            """,
+            (ticket_id,),
+        ).fetchone()
+        if ticket is None:
+            return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+        if ticket["company_id"] != user["company_id"]:
+            return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+        message_text = build_ticket_analysis_text(ticket["subject"], ticket["description"])
+        if not message_text:
+            return jsonify({"error": "Customer message cannot be empty.", "code": "empty_message"}), 400
+
+        text_hash = compute_message_hash(message_text)
+        if (
+            not force
+            and ticket["sentiment"] in VALID_SENTIMENTS
+            and ticket["sentiment_text_hash"] == text_hash
+        ):
+            return jsonify(
+                {
+                    "sentiment": ticket["sentiment"],
+                    "cached": True,
+                    "analyzed_at": ticket["sentiment_analyzed_at"],
+                    "ticket_id": ticket["id"],
+                }
+            )
+
+        try:
+            result = analyze_message_sentiment(message_text)
+        except SentimentServiceError as exc:
+            return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+        except Exception:
+            current_app.logger.error("Unexpected error during ticket sentiment analysis for ticket_id=%s", ticket_id)
+            return (
+                jsonify(
+                    {
+                        "error": "Unable to analyze sentiment right now. Please try again later.",
+                        "code": "unexpected_error",
+                    }
+                ),
+                500,
+            )
+
+        db.execute(
+            """
+            UPDATE tickets
+            SET sentiment = ?, sentiment_analyzed_at = datetime('now'), sentiment_text_hash = ?
+            WHERE id = ? AND company_id = ?
+            """,
+            (result["sentiment"], text_hash, ticket_id, user["company_id"]),
+        )
+        db.commit()
+        updated = db.execute(
+            "SELECT sentiment, sentiment_analyzed_at FROM tickets WHERE id = ?",
+            (ticket_id,),
+        ).fetchone()
+
+        return jsonify(
+            {
+                "sentiment": updated["sentiment"],
+                "cached": False,
+                "analyzed_at": updated["sentiment_analyzed_at"],
+                "ticket_id": ticket_id,
+            }
+        )
+
+    # Direct customer message analysis (staff-only)
+    message = data.get("message", "")
+    try:
+        result = analyze_message_sentiment(message)
+    except SentimentServiceError as exc:
+        return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+    except Exception:
+        current_app.logger.error("Unexpected error during direct sentiment analysis")
+        return (
+            jsonify(
+                {
+                    "error": "Unable to analyze sentiment right now. Please try again later.",
+                    "code": "unexpected_error",
+                }
+            ),
+            500,
+        )
+
+    return jsonify({"sentiment": result["sentiment"], "cached": False})

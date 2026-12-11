@@ -72,7 +72,12 @@
               </td>
               <td>{{ t['category'] }}</td>
               <td><span class="badge badge-{{ t['priority'] }}">{{ t['priority'] }}</span></td>
-              <td><span class="badge badge-{{ t['status'] }}">{{ t['status'].replace('_', ' ') }}</span></td>
+              <td>
+                <span class="badge badge-{{ t['status'] }}">{{ t['status'].replace('_', ' ') }}</span>
+                {% if t['sentiment'] %}
+                  <span class="badge badge-sentiment-{{ t['sentiment']|lower }}" style="margin-left:4px;">{{ t['sentiment'] }}</span>
+                {% endif %}
+              </td>
               <td>{{ t['assignee_name'] or 'Unassigned' }}</td>
               <td><a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.ticket_detail', ticket_id=t['id']) }}">Open</a></td>
             </tr>
