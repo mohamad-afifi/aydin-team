@@ -1,5 +1,13 @@
 import os
 from flask import Flask, g, render_template, session
+
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    load_dotenv = None
+if load_dotenv:
+    load_dotenv()
+
 from .config import CONFIG_MAP
 from .database import get_db, init_app as init_db_app, init_db, seed_db
 

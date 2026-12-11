@@ -72,6 +72,10 @@
           <label for="reply-body">Reply to Customer</label>
           <textarea id="reply-body" name="body" class="form-control" required placeholder="Write a response visible to the customer on the tracking page..."></textarea>
         </div>
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px;">
+          <button type="button" id="draft-reply-button" class="btn btn-secondary" data-url="{{ url_for('dashboard.draft_ticket_reply', ticket_id=ticket['id']) }}">Draft Reply with AI</button>
+          <span id="draft-reply-status" class="muted" role="status" aria-live="polite"></span>
+        </div>
         <div style="display:flex; align-items:center; justify-content:flex-end; gap:12px;">
           <button type="submit" class="btn btn-primary">Send Public Reply</button>
         </div>
@@ -206,4 +210,33 @@
     </form>
   </div>
 </div>
+<script>
+  (() => {
+    const button = document.getElementById("draft-reply-button");
+    const textarea = document.getElementById("reply-body");
+    const status = document.getElementById("draft-reply-status");
+    if (!button || !textarea || !status) return;
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      status.textContent = "Drafting a reply…";
+      try {
+        const response = await fetch(button.dataset.url, {
+          method: "POST",
+          headers: { "Accept": "application/json" },
+          credentials: "same-origin"
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "We couldn't draft a reply. Please write one manually.");
+        textarea.value = data.draft;
+        textarea.focus();
+        status.textContent = "Review and edit the draft before sending.";
+      } catch (error) {
+        status.textContent = error.message || "We couldn't draft a reply. Please write one manually.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  })();
+</script>
 {% endblock %}

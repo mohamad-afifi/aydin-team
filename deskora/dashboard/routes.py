@@ -1,6 +1,7 @@
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from deskora.auth.decorators import staff_required
 from deskora.database import get_db, get_internal_notes, get_public_ticket_comments
+from deskora.dashboard.draft_reply import DraftReplyError, generate_draft
 
 dashboard_bp = Blueprint("dashboard", __name__)
 
@@ -366,6 +367,26 @@ def ticket_detail(ticket_id: int):
         statuses=TICKET_STATUSES,
         priorities=PRIORITIES,
     )
+
+
+@dashboard_bp.route("/tickets/<int:ticket_id>/draft-reply", methods=["POST"])
+@staff_required
+def draft_ticket_reply(ticket_id: int):
+    """Return an AI reply suggestion as JSON; never save or send it."""
+    db = get_db()
+    ticket = _get_authorized_ticket(db, ticket_id)
+    comments = get_public_ticket_comments(db, ticket_id)
+    try:
+        draft = generate_draft(
+            dict(ticket),
+            [dict(comment) for comment in comments],
+            current_app.config.get("OPENAI_API_KEY", ""),
+            current_app.config.get("OPENAI_MODEL", "gpt-4o-mini"),
+        )
+    except DraftReplyError as exc:
+        current_app.logger.warning("Draft reply generation failed for ticket %s: %s", ticket_id, exc)
+        return jsonify({"error": str(exc)}), 503
+    return jsonify({"draft": draft})
 
 
 @dashboard_bp.route("/tickets/<int:ticket_id>/notes", methods=["POST"])

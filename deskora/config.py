@@ -11,6 +11,8 @@ class Config:
     DATABASE = os.environ.get("DATABASE_PATH", str(BASE_DIR / "instance" / "deskora.db"))
     APP_NAME = "DESKORA"
     APP_VERSION = "0.1.0"
+    OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+    OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
     TESTING = False
 
 
