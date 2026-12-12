@@ -70,7 +70,16 @@
                   {% if t['order_code'] %}&middot; Order {{ t['order_code'] }}{% endif %}
                 </span>
               </td>
-              <td>{{ t['category'] }}</td>
+              <td>
+                {{ t['category'] }}
+                {% if t['ai_category'] %}
+                  <span
+                    class="badge badge-autocategory-{{ t['ai_category']|lower }}"
+                    title="{{ t['ai_category_reason'] or '' }}"
+                    style="margin-left:4px;"
+                  >{{ t['ai_category'] }}</span>
+                {% endif %}
+              </td>
               <td><span class="badge badge-{{ t['priority'] }}">{{ t['priority'] }}</span></td>
               <td>
                 <span class="badge badge-{{ t['status'] }}">{{ t['status'].replace('_', ' ') }}</span>

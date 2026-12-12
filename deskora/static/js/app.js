@@ -376,4 +376,108 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   });
+
+  // AI Auto-Category widget (calls Deskora backend API only)
+  const AUTOCATEGORY_CLASS_MAP = {
+    Billing: "badge-autocategory-billing",
+    Delivery: "badge-autocategory-delivery",
+    Technical: "badge-autocategory-technical",
+    Account: "badge-autocategory-account",
+    General: "badge-autocategory-general",
+  };
+
+  function applyAutoCategoryBadge(el, category, reason) {
+    if (!el || !AUTOCATEGORY_CLASS_MAP[category]) return;
+    el.className = `badge ${AUTOCATEGORY_CLASS_MAP[category]}`;
+    el.textContent = category;
+    el.title = reason || "";
+    el.hidden = false;
+  }
+
+  document.querySelectorAll("[data-autocategory-widget]").forEach((widget) => {
+    const triggerBtn = widget.querySelector("[data-autocategory-trigger]");
+    const badgeEl = widget.querySelector("[data-autocategory-badge]");
+    const reasonEl = widget.querySelector("[data-autocategory-reason]");
+    const emptyEl = widget.querySelector("[data-autocategory-empty]");
+    const metaEl = widget.querySelector("[data-autocategory-meta]");
+    const loadingEl = widget.querySelector("[data-autocategory-loading]");
+    const errorEl = widget.querySelector("[data-autocategory-error]");
+    const ticketId = Number(widget.dataset.ticketId || "0");
+    const analyzeUrl = widget.dataset.analyzeUrl || "/api/autocategory/analyze";
+    const headerBadge = ticketId
+      ? document.querySelector(`[data-autocategory-header-badge="${ticketId}"]`)
+      : null;
+
+    if (!triggerBtn || !ticketId) return;
+
+    triggerBtn.addEventListener("click", async () => {
+      const hasExisting = widget.dataset.hasAutocategory === "true";
+
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+      }
+      triggerBtn.disabled = true;
+      if (loadingEl) loadingEl.hidden = false;
+
+      try {
+        const response = await fetch(analyzeUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            ticket_id: ticketId,
+            force: hasExisting,
+          }),
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        if (!response.ok || !AUTOCATEGORY_CLASS_MAP[payload.category] || !payload.reason) {
+          const message =
+            payload.error ||
+            "Unable to categorize ticket right now. Please try again.";
+          if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+          }
+          return;
+        }
+
+        applyAutoCategoryBadge(badgeEl, payload.category, payload.reason);
+        applyAutoCategoryBadge(headerBadge, payload.category, payload.reason);
+        if (reasonEl) {
+          reasonEl.textContent = payload.reason;
+          reasonEl.hidden = false;
+        }
+        if (emptyEl) emptyEl.hidden = true;
+
+        widget.dataset.hasAutocategory = "true";
+        triggerBtn.textContent = "Re-categorize";
+
+        if (metaEl) {
+          const ts = payload.analyzed_at ? `Updated ${payload.analyzed_at}` : "Categorized just now";
+          metaEl.textContent = payload.cached ? `${ts} (saved)` : ts;
+          metaEl.hidden = false;
+        }
+      } catch {
+        if (errorEl) {
+          errorEl.textContent =
+            "Network error while reaching Deskora. Please check your connection and try again.";
+          errorEl.hidden = false;
+        }
+      } finally {
+        if (loadingEl) loadingEl.hidden = true;
+        triggerBtn.disabled = false;
+      }
+    });
+  });
 });

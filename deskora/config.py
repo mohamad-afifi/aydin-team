@@ -13,11 +13,13 @@ class Config:
     APP_VERSION = "0.1.0"
     TESTING = False
 
-    # Google Gemini AI Sentiment Analysis (loaded from environment only; never hardcoded)
+    # Google Gemini AI Sentiment Analysis & Auto-Category (loaded from environment only; never hardcoded)
     GEMINI_API_KEY = None
     GEMINI_MODEL = None
     SENTIMENT_MAX_LENGTH = 5000
     SENTIMENT_RATE_LIMIT_PER_MIN = 20
+    AUTOCATEGORY_MAX_LENGTH = 5000
+    AUTOCATEGORY_RATE_LIMIT_PER_MIN = 20
 
 
 class DevelopmentConfig(Config):
@@ -29,6 +31,7 @@ class TestingConfig(Config):
     DEBUG = False
     DATABASE = ":memory:"
     SENTIMENT_RATE_LIMIT_PER_MIN = 0
+    AUTOCATEGORY_RATE_LIMIT_PER_MIN = 0
 
 
 class ProductionConfig(Config):

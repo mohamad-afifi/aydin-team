@@ -20,6 +20,12 @@
           data-sentiment-header-badge="{{ record.id }}"
           {% if not record.sentiment %}hidden{% endif %}
         >{{ record.sentiment or '' }}</span>
+        <span
+          class="badge {% if record.ai_category %}badge-autocategory-{{ record.ai_category|lower }}{% endif %}"
+          data-autocategory-header-badge="{{ record.id }}"
+          title="{{ record.ai_category_reason or '' }}"
+          {% if not record.ai_category %}hidden{% endif %}
+        >{{ record.ai_category or '' }}</span>
       {% endif %}
     </div>
     <h1 style="margin-top:10px;">{{ record.service_item if is_order else record.subject }}</h1>
@@ -106,6 +112,46 @@
             </div>
           </div>
           <div class="sentiment-error" data-sentiment-error role="alert" hidden></div>
+        </div>
+
+        <div
+          class="sentiment-bar autocategory-bar"
+          data-autocategory-widget
+          data-ticket-id="{{ record.id }}"
+          data-analyze-url="{{ url_for('api.analyze_autocategory') }}"
+          data-has-autocategory="{{ 'true' if record.ai_category else 'false' }}"
+        >
+          <div class="sentiment-bar-row">
+            <div class="sentiment-info">
+              <span class="sentiment-label">AI Category</span>
+              <span
+                class="badge {% if record.ai_category %}badge-autocategory-{{ record.ai_category|lower }}{% endif %}"
+                data-autocategory-badge
+                title="{{ record.ai_category_reason or '' }}"
+                {% if not record.ai_category %}hidden{% endif %}
+              >{{ record.ai_category or '' }}</span>
+              <span class="sentiment-meta" data-autocategory-empty {% if record.ai_category %}hidden{% endif %}>
+                Not categorized yet
+              </span>
+              <span class="sentiment-meta" data-autocategory-meta {% if not record.ai_category_analyzed_at %}hidden{% endif %}>
+                {% if record.ai_category_analyzed_at %}Updated {{ record.ai_category_analyzed_at }}{% endif %}
+              </span>
+            </div>
+
+            <div class="sentiment-controls">
+              <span class="sentiment-loading" data-autocategory-loading role="status" aria-live="polite" hidden>
+                <span class="sentiment-spinner" aria-hidden="true"></span>
+                <span>Categorizing...</span>
+              </span>
+              <button type="button" class="btn btn-secondary btn-sm" data-autocategory-trigger>
+                {{ 'Re-categorize' if record.ai_category else 'Auto-Categorize' }}
+              </button>
+            </div>
+          </div>
+          <div class="autocategory-reason" data-autocategory-reason {% if not record.ai_category_reason %}hidden{% endif %}>
+            {{ record.ai_category_reason or '' }}
+          </div>
+          <div class="sentiment-error" data-autocategory-error role="alert" hidden></div>
         </div>
       {% endif %}
     </div>

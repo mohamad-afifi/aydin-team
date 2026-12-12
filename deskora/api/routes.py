@@ -2,6 +2,11 @@ from collections import defaultdict
 import time
 
 from flask import Blueprint, current_app, g, jsonify, request
+from deskora.ai.autocategory import (
+    VALID_AUTOCATEGORIES,
+    AutoCategoryServiceError,
+    classify_ticket_category,
+)
 from deskora.ai.sentiment import (
     VALID_SENTIMENTS,
     SentimentServiceError,
@@ -16,6 +21,7 @@ api_bp = Blueprint("api", __name__)
 VALID_PRIORITIES = {"low", "medium", "high", "urgent"}
 VALID_CATEGORIES = {"Technical", "Billing", "Delivery", "Account", "Other"}
 _SENTIMENT_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
+_AUTOCATEGORY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 
 
 def _check_sentiment_rate_limit(user_id: int) -> bool:
@@ -31,6 +37,22 @@ def _check_sentiment_rate_limit(user_id: int) -> bool:
         return False
     timestamps.append(now)
     _SENTIMENT_REQUEST_LOG[user_id] = timestamps
+    return True
+
+
+def _check_autocategory_rate_limit(user_id: int) -> bool:
+    """Return True if the staff user is within the per-minute auto-category request limit."""
+    limit = int(current_app.config.get("AUTOCATEGORY_RATE_LIMIT_PER_MIN", 20) or 0)
+    if limit <= 0:
+        return True
+    now = time.monotonic()
+    window_start = now - 60.0
+    timestamps = [ts for ts in _AUTOCATEGORY_REQUEST_LOG[user_id] if ts >= window_start]
+    if len(timestamps) >= limit:
+        _AUTOCATEGORY_REQUEST_LOG[user_id] = timestamps
+        return False
+    timestamps.append(now)
+    _AUTOCATEGORY_REQUEST_LOG[user_id] = timestamps
     return True
 
 
@@ -322,3 +344,135 @@ def analyze_sentiment():
         )
 
     return jsonify({"sentiment": result["sentiment"], "cached": False})
+
+
+@api_bp.route("/autocategory/analyze", methods=["POST"])
+def analyze_autocategory():
+    """Classify a support ticket category via Google Gemini (staff-only backend endpoint)."""
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    if not _check_autocategory_rate_limit(user["id"]):
+        return (
+            jsonify(
+                {
+                    "error": "Too many auto-categorization requests. Please wait a minute and try again.",
+                    "code": "rate_limited",
+                }
+            ),
+            429,
+        )
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON request body.", "code": "invalid_input"}), 400
+
+    ticket_id_raw = data.get("ticket_id")
+    force = bool(data.get("force", False))
+
+    if ticket_id_raw is not None:
+        try:
+            ticket_id = int(ticket_id_raw)
+            if ticket_id <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid ticket_id.", "code": "invalid_input"}), 400
+
+        db = get_db()
+        ticket = db.execute(
+            """
+            SELECT id, subject, description, company_id,
+                   ai_category, ai_category_reason, ai_category_analyzed_at, ai_category_text_hash
+            FROM tickets
+            WHERE id = ?
+            """,
+            (ticket_id,),
+        ).fetchone()
+        if ticket is None:
+            return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+        if ticket["company_id"] != user["company_id"]:
+            return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+        message_text = build_ticket_analysis_text(ticket["subject"], ticket["description"])
+        if not message_text:
+            return jsonify({"error": "Ticket content cannot be empty.", "code": "empty_message"}), 400
+
+        text_hash = compute_message_hash(message_text)
+        if (
+            not force
+            and ticket["ai_category"] in VALID_AUTOCATEGORIES
+            and ticket["ai_category_reason"]
+            and ticket["ai_category_text_hash"] == text_hash
+        ):
+            return jsonify(
+                {
+                    "category": ticket["ai_category"],
+                    "reason": ticket["ai_category_reason"],
+                    "cached": True,
+                    "analyzed_at": ticket["ai_category_analyzed_at"],
+                    "ticket_id": ticket["id"],
+                }
+            )
+
+        try:
+            result = classify_ticket_category(message_text)
+        except AutoCategoryServiceError as exc:
+            return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+        except Exception:
+            current_app.logger.error("Unexpected error during ticket auto-categorization for ticket_id=%s", ticket_id)
+            return (
+                jsonify(
+                    {
+                        "error": "Unable to categorize ticket right now. Please try again later.",
+                        "code": "unexpected_error",
+                    }
+                ),
+                500,
+            )
+
+        db.execute(
+            """
+            UPDATE tickets
+            SET ai_category = ?, ai_category_reason = ?, ai_category_analyzed_at = datetime('now'), ai_category_text_hash = ?
+            WHERE id = ? AND company_id = ?
+            """,
+            (result["category"], result["reason"], text_hash, ticket_id, user["company_id"]),
+        )
+        db.commit()
+        updated = db.execute(
+            "SELECT ai_category, ai_category_reason, ai_category_analyzed_at FROM tickets WHERE id = ?",
+            (ticket_id,),
+        ).fetchone()
+
+        return jsonify(
+            {
+                "category": updated["ai_category"],
+                "reason": updated["ai_category_reason"],
+                "cached": False,
+                "analyzed_at": updated["ai_category_analyzed_at"],
+                "ticket_id": ticket_id,
+            }
+        )
+
+    # Direct ticket text classification (staff-only)
+    message = data.get("message", "")
+    try:
+        result = classify_ticket_category(message)
+    except AutoCategoryServiceError as exc:
+        return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+    except Exception:
+        current_app.logger.error("Unexpected error during direct auto-categorization")
+        return (
+            jsonify(
+                {
+                    "error": "Unable to categorize ticket right now. Please try again later.",
+                    "code": "unexpected_error",
+                }
+            ),
+            500,
+        )
+
+    return jsonify({"category": result["category"], "reason": result["reason"], "cached": False})
