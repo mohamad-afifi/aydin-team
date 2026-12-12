@@ -24,6 +24,12 @@
             data-sentiment-header-badge="{{ ticket['id'] }}"
             {% if not ticket['sentiment'] %}hidden{% endif %}
           >{{ ticket['sentiment'] or '' }}</span>
+          <span
+            class="badge {% if ticket['ai_category'] %}badge-autocategory-{{ ticket['ai_category']|lower }}{% endif %}"
+            data-autocategory-header-badge="{{ ticket['id'] }}"
+            title="{{ ticket['ai_category_reason'] or '' }}"
+            {% if not ticket['ai_category'] %}hidden{% endif %}
+          >{{ ticket['ai_category'] or '' }}</span>
         </div>
       </div>
 
@@ -79,6 +85,46 @@
           </div>
         </div>
         <div class="sentiment-error" data-sentiment-error role="alert" hidden></div>
+      </div>
+
+      <div
+        class="sentiment-bar autocategory-bar"
+        data-autocategory-widget
+        data-ticket-id="{{ ticket['id'] }}"
+        data-analyze-url="{{ url_for('api.analyze_autocategory') }}"
+        data-has-autocategory="{{ 'true' if ticket['ai_category'] else 'false' }}"
+      >
+        <div class="sentiment-bar-row">
+          <div class="sentiment-info">
+            <span class="sentiment-label">AI Category</span>
+            <span
+              class="badge {% if ticket['ai_category'] %}badge-autocategory-{{ ticket['ai_category']|lower }}{% endif %}"
+              data-autocategory-badge
+              title="{{ ticket['ai_category_reason'] or '' }}"
+              {% if not ticket['ai_category'] %}hidden{% endif %}
+            >{{ ticket['ai_category'] or '' }}</span>
+            <span class="sentiment-meta" data-autocategory-empty {% if ticket['ai_category'] %}hidden{% endif %}>
+              Not categorized yet
+            </span>
+            <span class="sentiment-meta" data-autocategory-meta {% if not ticket['ai_category_analyzed_at'] %}hidden{% endif %}>
+              {% if ticket['ai_category_analyzed_at'] %}Updated {{ ticket['ai_category_analyzed_at'] }}{% endif %}
+            </span>
+          </div>
+
+          <div class="sentiment-controls">
+            <span class="sentiment-loading" data-autocategory-loading role="status" aria-live="polite" hidden>
+              <span class="sentiment-spinner" aria-hidden="true"></span>
+              <span>Categorizing...</span>
+            </span>
+            <button type="button" class="btn btn-secondary btn-sm" data-autocategory-trigger>
+              {{ 'Re-categorize' if ticket['ai_category'] else 'Auto-Categorize' }}
+            </button>
+          </div>
+        </div>
+        <div class="autocategory-reason" data-autocategory-reason {% if not ticket['ai_category_reason'] %}hidden{% endif %}>
+          {{ ticket['ai_category_reason'] or '' }}
+        </div>
+        <div class="sentiment-error" data-autocategory-error role="alert" hidden></div>
       </div>
 
       <div

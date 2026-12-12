@@ -45,6 +45,15 @@ def init_db() -> None:
     _ensure_column(db, "tickets", "sentiment", "TEXT CHECK (sentiment IN ('Angry', 'Neutral', 'Happy'))")
     _ensure_column(db, "tickets", "sentiment_analyzed_at", "TEXT")
     _ensure_column(db, "tickets", "sentiment_text_hash", "TEXT")
+    _ensure_column(
+        db,
+        "tickets",
+        "ai_category",
+        "TEXT CHECK (ai_category IN ('Billing', 'Delivery', 'Technical', 'Account', 'General'))",
+    )
+    _ensure_column(db, "tickets", "ai_category_reason", "TEXT")
+    _ensure_column(db, "tickets", "ai_category_analyzed_at", "TEXT")
+    _ensure_column(db, "tickets", "ai_category_text_hash", "TEXT")
     _ensure_column(db, "ticket_comments", "updated_at", "TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS idx_tickets_company ON tickets (company_id)")
     db.commit()
