@@ -1632,3 +1632,120 @@ tbody tr:hover {
 .autocategory-reason[hidden] {
   display: none;
 }
+
+/* AI Translation */
+.translate-bar {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.translate-bar [hidden] {
+  display: none !important;
+}
+
+.translate-reply-bar {
+  margin-top: 0;
+  margin-bottom: 4px;
+}
+
+.translate-bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.translate-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.translate-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.translate-select {
+  width: auto;
+  min-width: 170px;
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 0.85rem;
+}
+
+.badge-translate-lang {
+  background: var(--info-soft);
+  color: var(--info-text);
+  border: 1px solid var(--border-strong);
+  text-transform: none;
+}
+
+.translate-status {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--success-soft);
+  border: 1px solid var(--border);
+  color: var(--success-text);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.translate-status[hidden] {
+  display: none;
+}
+
+.translate-result {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+
+.translate-result[hidden] {
+  display: none;
+}
+
+.translate-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.translate-result-subject {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.translate-result-body {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .translate-bar-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .translate-controls,
+  .translate-select {
+    width: 100%;
+  }
+}

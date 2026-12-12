@@ -480,4 +480,248 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   });
+
+  // AI Translation widgets (backend-only Gemini API; never auto-sends customer replies)
+  const RTL_LANGUAGES = new Set(["arabic", "hebrew", "persian", "farsi", "urdu"]);
+
+  function applyTextDirection(el, languageName) {
+    if (!el) return;
+    const normalized = String(languageName || "").trim().toLowerCase();
+    el.setAttribute("dir", RTL_LANGUAGES.has(normalized) ? "rtl" : "auto");
+  }
+
+  // 1) Translate Customer Ticket into Agent's language
+  document.querySelectorAll("[data-ticket-translate-widget]").forEach((widget) => {
+    const triggerBtn = widget.querySelector("[data-ticket-translate-trigger]");
+    const langSelect = widget.querySelector("[data-ticket-translate-lang]");
+    const langBadge = widget.querySelector("[data-ticket-lang-badge]");
+    const hintEl = widget.querySelector("[data-ticket-translate-hint]");
+    const loadingEl = widget.querySelector("[data-ticket-translate-loading]");
+    const resultBox = widget.querySelector("[data-ticket-translate-result]");
+    const headingEl = widget.querySelector("[data-ticket-translate-heading]");
+    const subjectEl = widget.querySelector("[data-ticket-translate-subject]");
+    const bodyEl = widget.querySelector("[data-ticket-translate-body]");
+    const hideBtn = widget.querySelector("[data-ticket-translate-hide]");
+    const errorEl = widget.querySelector("[data-ticket-translate-error]");
+    const ticketId = Number(widget.dataset.ticketId || "0");
+    const translateUrl = widget.dataset.translateUrl || "/api/translate";
+
+    if (!triggerBtn || !ticketId) return;
+
+    if (hideBtn && resultBox) {
+      hideBtn.addEventListener("click", () => {
+        resultBox.hidden = true;
+      });
+    }
+
+    triggerBtn.addEventListener("click", async () => {
+      const targetLanguage = langSelect ? langSelect.value : "English";
+
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+      }
+      triggerBtn.disabled = true;
+      if (langSelect) langSelect.disabled = true;
+      if (loadingEl) loadingEl.hidden = false;
+
+      try {
+        const response = await fetch(translateUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            ticket_id: ticketId,
+            mode: "customer_message",
+            target_language: targetLanguage,
+          }),
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        if (!response.ok || !payload.translated_description) {
+          const message =
+            payload.error ||
+            "Unable to translate customer message right now. Please try again.";
+          if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+          }
+          return;
+        }
+
+        if (langBadge && payload.source_language) {
+          langBadge.textContent = `Customer language: ${payload.source_language}`;
+          langBadge.hidden = false;
+        }
+        if (hintEl) hintEl.hidden = true;
+
+        if (headingEl) {
+          headingEl.textContent = payload.already_in_target_language
+            ? `Already in ${payload.target_language}`
+            : `Translated from ${payload.source_language} to ${payload.target_language}`;
+        }
+        if (subjectEl) {
+          subjectEl.textContent = payload.translated_subject || "";
+          applyTextDirection(subjectEl, payload.target_language);
+        }
+        if (bodyEl) {
+          bodyEl.textContent = payload.translated_description || "";
+          applyTextDirection(bodyEl, payload.target_language);
+        }
+        if (resultBox) resultBox.hidden = false;
+      } catch {
+        if (errorEl) {
+          errorEl.textContent =
+            "Network error while reaching Deskora. Please check your connection and try again.";
+          errorEl.hidden = false;
+        }
+      } finally {
+        if (loadingEl) loadingEl.hidden = true;
+        triggerBtn.disabled = false;
+        if (langSelect) langSelect.disabled = false;
+      }
+    });
+  });
+
+  // 2) Translate Agent's Reply into Customer's language (human still presses Send)
+  document.querySelectorAll("[data-reply-translate-widget]").forEach((widget) => {
+    const triggerBtn = widget.querySelector("[data-reply-translate-trigger]");
+    const restoreBtn = widget.querySelector("[data-reply-translate-restore]");
+    const langSelect = widget.querySelector("[data-reply-translate-lang]");
+    const langBadge = widget.querySelector("[data-reply-lang-badge]");
+    const loadingEl = widget.querySelector("[data-reply-translate-loading]");
+    const statusEl = widget.querySelector("[data-reply-translate-status]");
+    const errorEl = widget.querySelector("[data-reply-translate-error]");
+    const replyTextarea = document.getElementById("reply-body");
+    const ticketId = Number(widget.dataset.ticketId || "0");
+    const translateUrl = widget.dataset.translateUrl || "/api/translate";
+
+    if (!triggerBtn || !replyTextarea || !ticketId) return;
+
+    let originalDraft = null;
+
+    if (restoreBtn) {
+      restoreBtn.addEventListener("click", () => {
+        if (originalDraft === null) return;
+        replyTextarea.value = originalDraft;
+        replyTextarea.setAttribute("dir", "auto");
+        originalDraft = null;
+        restoreBtn.hidden = true;
+        if (statusEl) {
+          statusEl.textContent = "Original reply restored.";
+          statusEl.hidden = false;
+        }
+        replyTextarea.focus();
+      });
+    }
+
+    triggerBtn.addEventListener("click", async () => {
+      const currentReply = replyTextarea.value.trim();
+
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+      }
+      if (statusEl) {
+        statusEl.textContent = "";
+        statusEl.hidden = true;
+      }
+
+      if (!currentReply) {
+        if (errorEl) {
+          errorEl.textContent = "Write a reply first before translating.";
+          errorEl.hidden = false;
+        }
+        replyTextarea.focus();
+        return;
+      }
+
+      const targetLanguage = langSelect ? langSelect.value : "auto";
+      const draftBeforeTranslate = replyTextarea.value;
+
+      triggerBtn.disabled = true;
+      if (langSelect) langSelect.disabled = true;
+      if (loadingEl) loadingEl.hidden = false;
+
+      try {
+        const response = await fetch(translateUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            ticket_id: ticketId,
+            mode: "reply",
+            reply_text: currentReply,
+            target_language: targetLanguage,
+          }),
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        if (!response.ok || !payload.translated_text) {
+          const message =
+            payload.error ||
+            "Unable to translate your reply right now. Your text was kept—please try again or send manually.";
+          if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+          }
+          return;
+        }
+
+        if (originalDraft === null) {
+          originalDraft = draftBeforeTranslate;
+        }
+        replyTextarea.value = payload.translated_text;
+        applyTextDirection(replyTextarea, payload.target_language);
+
+        if (langBadge && payload.customer_language) {
+          langBadge.textContent = `Customer: ${payload.customer_language}`;
+          langBadge.hidden = false;
+        }
+        if (restoreBtn) restoreBtn.hidden = false;
+
+        if (statusEl) {
+          if (payload.already_in_target_language) {
+            statusEl.textContent = `Your reply is already in ${payload.target_language}. Review it above, then click Send Public Reply.`;
+          } else {
+            const sourceNote =
+              targetLanguage === "auto"
+                ? ` (detected from customer's ticket)`
+                : "";
+            statusEl.textContent = `Translated to ${payload.target_language}${sourceNote}. Review or edit above, then click Send Public Reply.`;
+          }
+          statusEl.hidden = false;
+        }
+        showToast(`Translated to ${payload.target_language}`);
+      } catch {
+        if (errorEl) {
+          errorEl.textContent =
+            "Network error while reaching Deskora. Your reply was kept—please try again.";
+          errorEl.hidden = false;
+        }
+      } finally {
+        if (loadingEl) loadingEl.hidden = true;
+        triggerBtn.disabled = false;
+        if (langSelect) langSelect.disabled = false;
+      }
+    });
+  });
 });

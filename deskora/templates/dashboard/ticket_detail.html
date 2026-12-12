@@ -126,6 +126,56 @@
         </div>
         <div class="sentiment-error" data-autocategory-error role="alert" hidden></div>
       </div>
+
+      <div
+        class="translate-bar"
+        data-ticket-translate-widget
+        data-ticket-id="{{ ticket['id'] }}"
+        data-translate-url="{{ url_for('api.translate_ticket_text') }}"
+      >
+        <div class="translate-bar-row">
+          <div class="translate-info">
+            <span class="sentiment-label">Ticket Translation</span>
+            <span class="badge badge-translate-lang" data-ticket-lang-badge hidden></span>
+            <span class="sentiment-meta" data-ticket-translate-hint>
+              Translate customer's ticket into your language
+            </span>
+          </div>
+
+          <div class="translate-controls">
+            <select
+              class="form-control form-control-sm translate-select"
+              aria-label="Translate customer ticket into language"
+              data-ticket-translate-lang
+            >
+              <option value="English" selected>To English</option>
+              <option value="Arabic">To Arabic</option>
+              <option value="Turkish">To Turkish</option>
+              <option value="French">To French</option>
+              <option value="Spanish">To Spanish</option>
+              <option value="German">To German</option>
+            </select>
+            <span class="sentiment-loading" data-ticket-translate-loading role="status" aria-live="polite" hidden>
+              <span class="sentiment-spinner" aria-hidden="true"></span>
+              <span>Translating...</span>
+            </span>
+            <button type="button" class="btn btn-secondary btn-sm" data-ticket-translate-trigger>
+              Translate Ticket
+            </button>
+          </div>
+        </div>
+
+        <div class="translate-result" data-ticket-translate-result hidden>
+          <div class="translate-result-header">
+            <strong data-ticket-translate-heading>Translated Customer Message</strong>
+            <button type="button" class="btn btn-ghost btn-sm" data-ticket-translate-hide>Hide</button>
+          </div>
+          <div class="translate-result-subject" dir="auto" data-ticket-translate-subject></div>
+          <p class="translate-result-body pre-wrap" dir="auto" data-ticket-translate-body></p>
+        </div>
+
+        <div class="sentiment-error" data-ticket-translate-error role="alert" hidden></div>
+      </div>
     </div>
 
     <div class="card">
@@ -157,9 +207,67 @@
         <input type="hidden" name="action" value="comment" />
         <div class="form-group">
           <label for="reply-body">Reply to Customer</label>
-          <textarea id="reply-body" name="body" class="form-control" required placeholder="Write a response visible to the customer on the tracking page..."></textarea>
+          <textarea
+            id="reply-body"
+            name="body"
+            class="form-control"
+            dir="auto"
+            required
+            placeholder="Write your response in any language, then optionally translate it into the customer's language before sending..."
+          ></textarea>
         </div>
-        <div style="display:flex; align-items:center; justify-content:flex-end; gap:12px;">
+
+        <div
+          class="translate-bar translate-reply-bar"
+          data-reply-translate-widget
+          data-ticket-id="{{ ticket['id'] }}"
+          data-translate-url="{{ url_for('api.translate_ticket_text') }}"
+        >
+          <div class="translate-bar-row">
+            <div class="translate-info">
+              <span class="sentiment-label">AI Translate Reply</span>
+              <span class="badge badge-translate-lang" data-reply-lang-badge hidden></span>
+            </div>
+
+            <div class="translate-controls">
+              <select
+                class="form-control form-control-sm translate-select"
+                aria-label="Target language for customer reply"
+                data-reply-translate-lang
+              >
+                <option value="auto" selected>Auto (Customer's language)</option>
+                <option value="Arabic">Arabic</option>
+                <option value="English">English</option>
+                <option value="Turkish">Turkish</option>
+                <option value="French">French</option>
+                <option value="Spanish">Spanish</option>
+                <option value="German">German</option>
+                <option value="Italian">Italian</option>
+                <option value="Portuguese">Portuguese</option>
+                <option value="Hindi">Hindi</option>
+                <option value="Urdu">Urdu</option>
+                <option value="Chinese">Chinese</option>
+                <option value="Japanese">Japanese</option>
+              </select>
+              <span class="sentiment-loading" data-reply-translate-loading role="status" aria-live="polite" hidden>
+                <span class="sentiment-spinner" aria-hidden="true"></span>
+                <span>Translating...</span>
+              </span>
+              <button type="button" class="btn btn-secondary btn-sm" data-reply-translate-trigger>
+                Translate Reply
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" data-reply-translate-restore hidden>
+                Restore Original
+              </button>
+            </div>
+          </div>
+
+          <div class="translate-status" data-reply-translate-status role="status" aria-live="polite" hidden></div>
+          <div class="sentiment-error" data-reply-translate-error role="alert" hidden></div>
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-top:14px;">
+          <span class="muted" style="font-size:0.84rem;">Review the reply carefully — Deskora never sends replies automatically.</span>
           <button type="submit" class="btn btn-primary">Send Public Reply</button>
         </div>
       </form>

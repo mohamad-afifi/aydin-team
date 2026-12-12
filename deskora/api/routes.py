@@ -14,6 +14,11 @@ from deskora.ai.sentiment import (
     build_ticket_analysis_text,
     compute_message_hash,
 )
+from deskora.ai.translate import (
+    TranslationServiceError,
+    translate_customer_message,
+    translate_reply_for_customer,
+)
 from deskora.database import generate_order_code, generate_ticket_code, get_db
 
 api_bp = Blueprint("api", __name__)
@@ -22,38 +27,38 @@ VALID_PRIORITIES = {"low", "medium", "high", "urgent"}
 VALID_CATEGORIES = {"Technical", "Billing", "Delivery", "Account", "Other"}
 _SENTIMENT_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _AUTOCATEGORY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
+_TRANSLATE_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
+
+
+def _check_rate_limit(log: dict[int, list[float]], config_key: str, user_id: int) -> bool:
+    """Return True if the staff user is within the per-minute AI request limit."""
+    limit = int(current_app.config.get(config_key, 20) or 0)
+    if limit <= 0:
+        return True
+    now = time.monotonic()
+    window_start = now - 60.0
+    timestamps = [ts for ts in log[user_id] if ts >= window_start]
+    if len(timestamps) >= limit:
+        log[user_id] = timestamps
+        return False
+    timestamps.append(now)
+    log[user_id] = timestamps
+    return True
 
 
 def _check_sentiment_rate_limit(user_id: int) -> bool:
     """Return True if the staff user is within the per-minute sentiment request limit."""
-    limit = int(current_app.config.get("SENTIMENT_RATE_LIMIT_PER_MIN", 20) or 0)
-    if limit <= 0:
-        return True
-    now = time.monotonic()
-    window_start = now - 60.0
-    timestamps = [ts for ts in _SENTIMENT_REQUEST_LOG[user_id] if ts >= window_start]
-    if len(timestamps) >= limit:
-        _SENTIMENT_REQUEST_LOG[user_id] = timestamps
-        return False
-    timestamps.append(now)
-    _SENTIMENT_REQUEST_LOG[user_id] = timestamps
-    return True
+    return _check_rate_limit(_SENTIMENT_REQUEST_LOG, "SENTIMENT_RATE_LIMIT_PER_MIN", user_id)
 
 
 def _check_autocategory_rate_limit(user_id: int) -> bool:
     """Return True if the staff user is within the per-minute auto-category request limit."""
-    limit = int(current_app.config.get("AUTOCATEGORY_RATE_LIMIT_PER_MIN", 20) or 0)
-    if limit <= 0:
-        return True
-    now = time.monotonic()
-    window_start = now - 60.0
-    timestamps = [ts for ts in _AUTOCATEGORY_REQUEST_LOG[user_id] if ts >= window_start]
-    if len(timestamps) >= limit:
-        _AUTOCATEGORY_REQUEST_LOG[user_id] = timestamps
-        return False
-    timestamps.append(now)
-    _AUTOCATEGORY_REQUEST_LOG[user_id] = timestamps
-    return True
+    return _check_rate_limit(_AUTOCATEGORY_REQUEST_LOG, "AUTOCATEGORY_RATE_LIMIT_PER_MIN", user_id)
+
+
+def _check_translate_rate_limit(user_id: int) -> bool:
+    """Return True if the staff user is within the per-minute translation request limit."""
+    return _check_rate_limit(_TRANSLATE_REQUEST_LOG, "TRANSLATE_RATE_LIMIT_PER_MIN", user_id)
 
 
 def _row_to_dict(row):
@@ -476,3 +481,125 @@ def analyze_autocategory():
         )
 
     return jsonify({"category": result["category"], "reason": result["reason"], "cached": False})
+
+
+@api_bp.route("/translate", methods=["POST"])
+def translate_ticket_text():
+    """Translate an agent's reply into the customer's language or translate a customer ticket (staff-only).
+
+    Never posts or sends any reply automatically; a human agent always reviews and presses Send.
+    """
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    if not _check_translate_rate_limit(user["id"]):
+        return (
+            jsonify(
+                {
+                    "error": "Too many translation requests. Please wait a minute and try again.",
+                    "code": "rate_limited",
+                }
+            ),
+            429,
+        )
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON request body.", "code": "invalid_input"}), 400
+
+    ticket_id_raw = data.get("ticket_id")
+    try:
+        ticket_id = int(ticket_id_raw)
+        if ticket_id <= 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid ticket_id is required.", "code": "invalid_input"}), 400
+
+    db = get_db()
+    ticket = db.execute(
+        """
+        SELECT id, subject, description, company_id
+        FROM tickets
+        WHERE id = ?
+        """,
+        (ticket_id,),
+    ).fetchone()
+    if ticket is None:
+        return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+    if ticket["company_id"] != user["company_id"]:
+        return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+    mode = str(data.get("mode") or "reply").strip().lower()
+    target_language = data.get("target_language")
+
+    if mode == "reply":
+        reply_text = data.get("reply_text", "")
+        customer_text = build_ticket_analysis_text(ticket["subject"], ticket["description"])
+        try:
+            result = translate_reply_for_customer(
+                customer_text=customer_text,
+                reply_text=reply_text,
+                target_language=target_language if target_language is not None else "auto",
+            )
+        except TranslationServiceError as exc:
+            return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+        except Exception:
+            current_app.logger.error("Unexpected error during reply translation for ticket_id=%s", ticket_id)
+            return (
+                jsonify(
+                    {
+                        "error": "Unable to translate reply right now. Your text was kept—please try again later.",
+                        "code": "unexpected_error",
+                    }
+                ),
+                500,
+            )
+
+        return jsonify(
+            {
+                "mode": "reply",
+                "ticket_id": ticket_id,
+                "customer_language": result["customer_language"],
+                "target_language": result["target_language"],
+                "translated_text": result["translated_text"],
+                "already_in_target_language": result["already_in_target_language"],
+            }
+        )
+
+    if mode == "customer_message":
+        try:
+            result = translate_customer_message(
+                subject=ticket["subject"],
+                description=ticket["description"],
+                target_language=target_language if target_language is not None else "English",
+            )
+        except TranslationServiceError as exc:
+            return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+        except Exception:
+            current_app.logger.error("Unexpected error during customer message translation for ticket_id=%s", ticket_id)
+            return (
+                jsonify(
+                    {
+                        "error": "Unable to translate customer message right now. Please try again later.",
+                        "code": "unexpected_error",
+                    }
+                ),
+                500,
+            )
+
+        return jsonify(
+            {
+                "mode": "customer_message",
+                "ticket_id": ticket_id,
+                "source_language": result["source_language"],
+                "target_language": result["target_language"],
+                "translated_subject": result["translated_subject"],
+                "translated_description": result["translated_description"],
+                "already_in_target_language": result["already_in_target_language"],
+            }
+        )
+
+    return jsonify({"error": "Invalid translation mode. Use 'reply' or 'customer_message'.", "code": "invalid_mode"}), 400
