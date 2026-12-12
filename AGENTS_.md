@@ -161,3 +161,12 @@ The team reviews contributions before merging them into `main`. After merging, t
     been verified.
 -   Keep instructions and explanations concise, practical, and specific
     to the repository.
+
+## 8. AI Features
+
+All AI features in Deskora run strictly on the Flask backend (`deskora/ai/`), read API keys from `.env` (gitignored, never exposed to the browser), parse structured JSON responses from the AI provider, handle failures gracefully without crashing, and keep a human agent in control of sending customer replies.
+
+| Feature | Built By | Branch | Provider & Model | Status / Shoot-out Outcome |
+| :--- | :--- | :--- | :--- | :--- |
+| **Sentiment Analysis** (Angry / Neutral / Happy badge) | Mohamad Afifi | `ai/sentiment-analysis` | Google Gemini (`gemini-3.5-flash-lite`) | Merged into `main` (no shoot-out) |
+| **Translate** (Reply in the customer's language + translate customer ticket) | Selim Ahmetoğlu | `ai/selim-translate` | Google Gemini (`gemini-3.5-flash-lite`) | Open PR into `main` (update winner after team review/shoot-out) |
