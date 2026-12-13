@@ -15,6 +15,9 @@
       <span class="badge badge-{{ record.status }}">{{ record.status.replace('_', ' ') }}</span>
       <span class="badge badge-{{ record.priority }}">{{ record.priority }} priority</span>
       {% if not is_order %}
+        {% if record.is_flagged %}
+          <span class="badge badge-flagged" title="{{ record.flag_reason or 'Flagged for urgent attention' }}">Flagged</span>
+        {% endif %}
         <span
           class="badge {% if record.sentiment %}badge-sentiment-{{ record.sentiment|lower }}{% endif %}"
           data-sentiment-header-badge="{{ record.id }}"

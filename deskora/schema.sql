@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS tickets (
     ai_category_reason TEXT,
     ai_category_analyzed_at TEXT,
     ai_category_text_hash TEXT,
+    is_flagged INTEGER NOT NULL DEFAULT 0,
+    flag_reason TEXT,
+    flagged_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (customer_id) REFERENCES users (id) ON DELETE SET NULL,
@@ -84,6 +87,22 @@ CREATE TABLE IF NOT EXISTS faqs (
     FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS smart_trigger_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id INTEGER NOT NULL,
+    comment_id INTEGER,
+    event_type TEXT NOT NULL CHECK (event_type IN ('ticket_created', 'customer_message')),
+    message_hash TEXT NOT NULL,
+    sentiment TEXT CHECK (sentiment IN ('Angry', 'Neutral', 'Happy')),
+    action_taken TEXT NOT NULL DEFAULT 'none',
+    status TEXT NOT NULL DEFAULT 'completed' CHECK (status IN ('completed', 'skipped', 'failed')),
+    error_code TEXT,
+    company_id TEXT NOT NULL DEFAULT 'deskora',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (ticket_id) REFERENCES tickets (id) ON DELETE CASCADE,
+    FOREIGN KEY (comment_id) REFERENCES ticket_comments (id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);
 CREATE INDEX IF NOT EXISTS idx_orders_code ON orders (order_code);
 CREATE INDEX IF NOT EXISTS idx_orders_assigned ON orders (assigned_to);
@@ -93,4 +112,5 @@ CREATE INDEX IF NOT EXISTS idx_tickets_code ON tickets (ticket_code);
 CREATE INDEX IF NOT EXISTS idx_ticket_comments_ticket_internal ON ticket_comments (ticket_id, is_internal);
 CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets (assigned_to);
 CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_smart_trigger_ticket ON smart_trigger_events (ticket_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_faqs_category ON faqs (category);

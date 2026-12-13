@@ -1,4 +1,10 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from deskora.ai.sentiment import build_ticket_analysis_text
+from deskora.ai.smart_trigger import (
+    EVENT_CUSTOMER_MESSAGE,
+    EVENT_TICKET_CREATED,
+    run_smart_trigger,
+)
 from deskora.database import (
     generate_order_code,
     generate_ticket_code,
@@ -129,7 +135,7 @@ def report_problem():
         ticket_code = generate_ticket_code(db)
         customer_id = g.user["id"] if g.get("user") else None
 
-        db.execute(
+        cursor = db.execute(
             """
             INSERT INTO tickets (
                 ticket_code, customer_id, customer_name, customer_email, order_code,
@@ -149,6 +155,15 @@ def report_problem():
             ),
         )
         db.commit()
+
+        # Smart Trigger: analyze incoming ticket message automatically without blocking creation.
+        run_smart_trigger(
+            db,
+            ticket_id=cursor.lastrowid,
+            message_text=build_ticket_analysis_text(subject, description),
+            event_type=EVENT_TICKET_CREATED,
+        )
+
         flash(f"Support ticket created! Your reference code is {ticket_code}.", "success")
         return redirect(url_for("landing.track", code=ticket_code))
 
@@ -206,3 +221,64 @@ def track():
         comments=comments,
         not_found=not_found,
     )
+
+
+@landing_bp.route("/track/<ticket_code>/message", methods=["POST"])
+def add_customer_message(ticket_code: str):
+    """Allow a customer to post a follow-up message on their ticket and run Smart Trigger."""
+    code = ticket_code.strip().upper()
+    body = request.form.get("body", "").strip()
+    submitted_email = request.form.get("customer_email", "").strip().lower()
+
+    db = get_db()
+    ticket = db.execute(
+        "SELECT * FROM tickets WHERE UPPER(ticket_code) = ?",
+        (code,),
+    ).fetchone()
+    if ticket is None:
+        flash("Ticket not found.", "danger")
+        return redirect(url_for("landing.track", code=code))
+
+    if not body:
+        flash("Please enter a message before sending.", "danger")
+        return redirect(url_for("landing.track", code=code))
+
+    if len(body) > 4000:
+        flash("Message is too long (maximum 4000 characters).", "danger")
+        return redirect(url_for("landing.track", code=code))
+
+    user = g.get("user")
+    is_owner_session = user is not None and (
+        user["id"] == ticket["customer_id"]
+        or user["email"].lower() == ticket["customer_email"].lower()
+    )
+    email_matches = bool(submitted_email) and submitted_email == ticket["customer_email"].lower()
+
+    if not (is_owner_session or email_matches):
+        flash("Please enter the email address associated with this ticket to send a follow-up.", "danger")
+        return redirect(url_for("landing.track", code=code))
+
+    author_id = user["id"] if is_owner_session else ticket["customer_id"]
+    author_name = user["full_name"] if is_owner_session else ticket["customer_name"]
+
+    cursor = db.execute(
+        """
+        INSERT INTO ticket_comments (ticket_id, author_id, author_name, author_role, body, is_internal)
+        VALUES (?, ?, ?, 'customer', ?, 0)
+        """,
+        (ticket["id"], author_id, author_name, body),
+    )
+    db.execute("UPDATE tickets SET updated_at = datetime('now') WHERE id = ?", (ticket["id"],))
+    db.commit()
+
+    # Smart Trigger: analyze incoming customer message automatically without blocking messaging.
+    run_smart_trigger(
+        db,
+        ticket_id=ticket["id"],
+        message_text=body,
+        event_type=EVENT_CUSTOMER_MESSAGE,
+        comment_id=cursor.lastrowid,
+    )
+
+    flash("Your follow-up message has been sent to our support team.", "success")
+    return redirect(url_for("landing.track", code=code))

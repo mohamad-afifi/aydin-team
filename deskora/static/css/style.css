@@ -1749,3 +1749,50 @@ tbody tr:hover {
     width: 100%;
   }
 }
+
+/* Smart Trigger Flagged Ticket Styles */
+.badge-flagged {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+  font-weight: 700;
+}
+
+[data-theme="dark"] .badge-flagged {
+  background: #451a1a;
+  color: #fecaca;
+  border-color: #991b1b;
+}
+
+.smart-trigger-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-sm);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #dc2626;
+  color: #7f1d1d;
+}
+
+[data-theme="dark"] .smart-trigger-banner {
+  background: #2e1616;
+  border-color: #7f1d1d;
+  border-left-color: #ef4444;
+  color: #fecaca;
+}
+
+.smart-trigger-banner-title {
+  font-weight: 700;
+  font-size: 0.94rem;
+}
+
+.smart-trigger-banner-sub {
+  font-size: 0.84rem;
+  opacity: 0.9;
+  margin-top: 2px;
+}

@@ -14,6 +14,12 @@ from deskora.ai.sentiment import (
     build_ticket_analysis_text,
     compute_message_hash,
 )
+from deskora.ai.smart_trigger import (
+    EVENT_CUSTOMER_MESSAGE,
+    EVENT_TICKET_CREATED,
+    get_ticket_trigger_events,
+    run_smart_trigger,
+)
 from deskora.ai.translate import (
     TranslationServiceError,
     translate_customer_message,
@@ -204,8 +210,30 @@ def tickets_collection():
             ),
         )
         db.commit()
-        created = db.execute("SELECT * FROM tickets WHERE id = ?", (cursor.lastrowid,)).fetchone()
-        return jsonify({"ticket": _row_to_dict(created)}), 201
+        ticket_id = cursor.lastrowid
+
+        # Smart Trigger: analyze incoming ticket message automatically without blocking creation.
+        run_smart_trigger(
+            db,
+            ticket_id=ticket_id,
+            message_text=build_ticket_analysis_text(subject, description),
+            event_type=EVENT_TICKET_CREATED,
+        )
+
+        created = db.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+        ticket_dict = _row_to_dict(created)
+        is_staff = bool(g.get("user") and g.user["role"] in ("agent", "admin"))
+        if not is_staff and ticket_dict is not None:
+            for private_key in (
+                "sentiment",
+                "sentiment_analyzed_at",
+                "sentiment_text_hash",
+                "is_flagged",
+                "flag_reason",
+                "flagged_at",
+            ):
+                ticket_dict.pop(private_key, None)
+        return jsonify({"ticket": ticket_dict}), 201
 
     if not g.get("user") or g.user["role"] not in ("agent", "admin"):
         return jsonify({"error": "Support staff authentication required"}), 403
@@ -603,3 +631,104 @@ def translate_ticket_text():
         )
 
     return jsonify({"error": "Invalid translation mode. Use 'reply' or 'customer_message'.", "code": "invalid_mode"}), 400
+
+
+@api_bp.route("/tickets/<int:ticket_id>/messages", methods=["POST"])
+def add_ticket_customer_message(ticket_id: int):
+    """Receive a new customer message on an existing ticket and run the Smart Trigger workflow."""
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON request body.", "code": "invalid_input"}), 400
+
+    body = str(data.get("message", "")).strip()
+    if not body:
+        return jsonify({"error": "Customer message cannot be empty.", "code": "empty_message"}), 400
+    if len(body) > 4000:
+        return jsonify({"error": "Message is too long (maximum 4000 characters).", "code": "message_too_long"}), 400
+
+    db = get_db()
+    ticket = db.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+    if ticket is None:
+        return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+
+    is_staff = user["role"] in ("agent", "admin")
+    if is_staff:
+        if ticket["company_id"] != user["company_id"]:
+            return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+        author_id = ticket["customer_id"]
+        author_name = str(data.get("customer_name") or ticket["customer_name"]).strip() or ticket["customer_name"]
+    else:
+        owns_ticket = (
+            ticket["customer_id"] == user["id"]
+            or ticket["customer_email"].lower() == user["email"].lower()
+        )
+        if not owns_ticket:
+            return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+        author_id = user["id"]
+        author_name = user["full_name"]
+
+    cursor = db.execute(
+        """
+        INSERT INTO ticket_comments (ticket_id, author_id, author_name, author_role, body, is_internal)
+        VALUES (?, ?, ?, 'customer', ?, 0)
+        """,
+        (ticket_id, author_id, author_name, body),
+    )
+    comment_id = cursor.lastrowid
+    db.execute("UPDATE tickets SET updated_at = datetime('now') WHERE id = ?", (ticket_id,))
+    db.commit()
+
+    # Smart Trigger executes safely after message persistence — AI errors never block messaging.
+    trigger_result = run_smart_trigger(
+        db,
+        ticket_id=ticket_id,
+        message_text=body,
+        event_type=EVENT_CUSTOMER_MESSAGE,
+        comment_id=comment_id,
+    )
+
+    created = db.execute(
+        "SELECT id, ticket_id, author_name, author_role, body, created_at FROM ticket_comments WHERE id = ?",
+        (comment_id,),
+    ).fetchone()
+    response_payload = {"message": _row_to_dict(created)}
+    if is_staff:
+        response_payload["smart_trigger"] = trigger_result
+    return jsonify(response_payload), 201
+
+
+@api_bp.route("/tickets/<int:ticket_id>/triggers", methods=["GET"])
+def ticket_trigger_history(ticket_id: int):
+    """Return Smart Trigger execution history for a ticket (staff-only, company-scoped)."""
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    db = get_db()
+    ticket = db.execute(
+        "SELECT id, ticket_code, company_id, is_flagged, flag_reason, flagged_at, sentiment FROM tickets WHERE id = ?",
+        (ticket_id,),
+    ).fetchone()
+    if ticket is None:
+        return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+    if ticket["company_id"] != user["company_id"]:
+        return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+    events = get_ticket_trigger_events(db, ticket_id, user["company_id"])
+    return jsonify(
+        {
+            "ticket_id": ticket["id"],
+            "ticket_code": ticket["ticket_code"],
+            "is_flagged": bool(ticket["is_flagged"]),
+            "flag_reason": ticket["flag_reason"],
+            "flagged_at": ticket["flagged_at"],
+            "sentiment": ticket["sentiment"],
+            "events": [_row_to_dict(e) for e in events],
+        }
+    )

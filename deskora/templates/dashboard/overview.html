@@ -54,10 +54,16 @@
       <div class="stat-label">Urgent Queue</div>
       <span class="stat-dot" aria-hidden="true"></span>
     </div>
-    <div class="stat-value" style="color: {% if metrics.urgent_tickets > 0 %}var(--danger){% else %}var(--primary){% endif %};">
+    <div class="stat-value" style="color: {% if metrics.urgent_tickets > 0 or metrics.flagged_tickets > 0 %}var(--danger){% else %}var(--primary){% endif %};">
       {{ metrics.urgent_tickets }}
     </div>
-    <div class="stat-sub">High-severity tickets needing attention</div>
+    <div class="stat-sub">
+      {% if metrics.flagged_tickets > 0 %}
+        <a href="{{ url_for('dashboard.tickets_list', flagged='1') }}">{{ metrics.flagged_tickets }} flagged by Smart Trigger</a>
+      {% else %}
+        High-severity tickets needing attention
+      {% endif %}
+    </div>
   </div>
 
   <div class="stat-card stat-success">
@@ -92,7 +98,11 @@
               <tr>
                 <td><a href="{{ url_for('dashboard.ticket_detail', ticket_id=t['id']) }}"><span class="code-pill">{{ t['ticket_code'] }}</span></a></td>
                 <td>
-                  <strong>{{ t['subject'] }}</strong><br />
+                  <strong>{{ t['subject'] }}</strong>
+                  {% if t['is_flagged'] %}
+                    <span class="badge badge-flagged" title="{{ t['flag_reason'] or 'Flagged for urgent attention' }}" style="margin-left:6px;">Flagged</span>
+                  {% endif %}
+                  <br />
                   <span class="muted" style="font-size:0.82rem;">{{ t['customer_name'] }} &middot; {{ t['assignee_name'] or 'Unassigned' }}</span>
                 </td>
                 <td><span class="badge badge-{{ t['priority'] }}">{{ t['priority'] }}</span></td>

@@ -88,6 +88,25 @@
     {% else %}
       <p class="muted">Our support team has received your ticket and will post an update soon.</p>
     {% endif %}
+
+    {% if record['status'] != 'closed' %}
+      <hr style="border:none; border-top:1px solid var(--border); margin: 22px 0;" />
+      <h3 style="margin-top:0;">Send a Follow-up Message</h3>
+      <form method="post" action="{{ url_for('landing.add_customer_message', ticket_code=record['ticket_code']) }}">
+        {% set is_owner = current_user and (current_user['id'] == record['customer_id'] or current_user['email']|lower == record['customer_email']|lower) %}
+        {% if not is_owner %}
+          <div class="form-group">
+            <label for="followup-email">Your Email Address (for verification)</label>
+            <input id="followup-email" name="customer_email" type="email" class="form-control" required placeholder="Enter the email used on this ticket" />
+          </div>
+        {% endif %}
+        <div class="form-group">
+          <label for="followup-body">Message</label>
+          <textarea id="followup-body" name="body" class="form-control" required maxlength="4000" placeholder="Add an update or question for our support team..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Send Message</button>
+      </form>
+    {% endif %}
   </div>
 {% endif %}
 {% endblock %}
