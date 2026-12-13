@@ -11,6 +11,8 @@ import sqlite3
 from dataclasses import dataclass, field
 from math import ceil
 
+from deskora.ai.summary import parse_stored_key_points
+
 REQUEST_TYPES = ("order", "ticket")
 PRIORITIES = ("low", "medium", "high", "urgent")
 PRIORITY_RANK = {"urgent": 4, "high": 3, "medium": 2, "low": 1}
@@ -279,6 +281,7 @@ def get_request(db: sqlite3.Connection, request_type: str, request_id: int) -> d
                 (request_id,),
             ).fetchall()
         ]
+        record["summary_key_points"] = parse_stored_key_points(record.get("ai_summary_key_points"))
     else:
         return None
     record["request_type"] = request_type

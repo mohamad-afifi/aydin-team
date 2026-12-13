@@ -1,4 +1,5 @@
 from collections import defaultdict
+import json
 import time
 
 from flask import Blueprint, current_app, g, jsonify, request
@@ -24,6 +25,13 @@ from deskora.ai.smart_trigger import (
     get_ticket_trigger_events,
     run_smart_trigger,
 )
+from deskora.ai.summary import (
+    SummaryServiceError,
+    build_ticket_summary_context,
+    compute_summary_hash,
+    parse_stored_key_points,
+    summarize_text,
+)
 from deskora.ai.translate import (
     TranslationServiceError,
     translate_customer_message,
@@ -44,6 +52,7 @@ _SENTIMENT_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _AUTOCATEGORY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _TRANSLATE_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _DRAFT_REPLY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
+_SUMMARY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 
 
 def _check_rate_limit(log: dict[int, list[float]], config_key: str, user_id: int) -> bool:
@@ -80,6 +89,11 @@ def _check_translate_rate_limit(user_id: int) -> bool:
 def _check_draft_reply_rate_limit(user_id: int) -> bool:
     """Return True if the staff user is within the per-minute draft reply request limit."""
     return _check_rate_limit(_DRAFT_REPLY_REQUEST_LOG, "DRAFT_REPLY_RATE_LIMIT_PER_MIN", user_id)
+
+
+def _check_summary_rate_limit(user_id: int) -> bool:
+    """Return True if the staff user is within the per-minute summary request limit."""
+    return _check_rate_limit(_SUMMARY_REQUEST_LOG, "SUMMARY_RATE_LIMIT_PER_MIN", user_id)
 
 
 def _row_to_dict(row):
@@ -243,6 +257,10 @@ def tickets_collection():
                 "sentiment",
                 "sentiment_analyzed_at",
                 "sentiment_text_hash",
+                "ai_summary",
+                "ai_summary_key_points",
+                "ai_summary_updated_at",
+                "ai_summary_text_hash",
                 "is_flagged",
                 "flag_reason",
                 "flagged_at",
@@ -829,5 +847,204 @@ def generate_draft_reply():
             "draft": result["draft"],
             "detected_language": result["detected_language"],
             "tone": result["tone"],
+        }
+    )
+
+
+@api_bp.route("/summary/generate", methods=["POST"])
+def generate_ticket_summary():
+    """Generate or retrieve a cached AI ticket summary via Google Gemini (staff-only).
+
+    Never posts or sends any reply to customers; summaries are internal agent aids only.
+    """
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    if not _check_summary_rate_limit(user["id"]):
+        return (
+            jsonify(
+                {
+                    "error": "Too many ticket summary requests. Please wait a minute and try again.",
+                    "code": "rate_limited",
+                }
+            ),
+            429,
+        )
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON request body.", "code": "invalid_input"}), 400
+
+    ticket_id_raw = data.get("ticket_id")
+    force = bool(data.get("force", False))
+
+    if ticket_id_raw is not None:
+        try:
+            ticket_id = int(ticket_id_raw)
+            if ticket_id <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid ticket_id.", "code": "invalid_input"}), 400
+
+        db = get_db()
+        ticket = db.execute(
+            """
+            SELECT id, ticket_code, customer_name, order_code, category, priority, status,
+                   subject, description, company_id,
+                   ai_summary, ai_summary_key_points, ai_summary_updated_at, ai_summary_text_hash
+            FROM tickets
+            WHERE id = ?
+            """,
+            (ticket_id,),
+        ).fetchone()
+        if ticket is None:
+            return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+        if ticket["company_id"] != user["company_id"]:
+            return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+        comments = db.execute(
+            """
+            SELECT id, author_name, author_role, body, is_internal, created_at
+            FROM ticket_comments
+            WHERE ticket_id = ?
+            ORDER BY created_at ASC, id ASC
+            """,
+            (ticket_id,),
+        ).fetchall()
+
+        context_text = build_ticket_summary_context(dict(ticket), [dict(c) for c in comments])
+        if not context_text:
+            return jsonify({"error": "Ticket content cannot be empty.", "code": "empty_message"}), 400
+
+        context_hash = compute_summary_hash(context_text)
+        cached_points = parse_stored_key_points(ticket["ai_summary_key_points"])
+        if (
+            not force
+            and ticket["ai_summary"]
+            and cached_points
+            and ticket["ai_summary_text_hash"] == context_hash
+        ):
+            return jsonify(
+                {
+                    "summary": ticket["ai_summary"],
+                    "key_points": cached_points,
+                    "cached": True,
+                    "updated_at": ticket["ai_summary_updated_at"],
+                    "ticket_id": ticket["id"],
+                }
+            )
+
+        try:
+            result = summarize_text(context_text)
+        except SummaryServiceError as exc:
+            return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+        except Exception:
+            current_app.logger.error("Unexpected error during ticket summarization for ticket_id=%s", ticket_id)
+            return (
+                jsonify(
+                    {
+                        "error": "Unable to summarize ticket right now. Please try again later.",
+                        "code": "unexpected_error",
+                    }
+                ),
+                500,
+            )
+
+        db.execute(
+            """
+            UPDATE tickets
+            SET ai_summary = ?,
+                ai_summary_key_points = ?,
+                ai_summary_updated_at = datetime('now'),
+                ai_summary_text_hash = ?
+            WHERE id = ? AND company_id = ?
+            """,
+            (
+                result["summary"],
+                json.dumps(result["key_points"], ensure_ascii=False),
+                context_hash,
+                ticket_id,
+                user["company_id"],
+            ),
+        )
+        db.commit()
+        updated = db.execute(
+            "SELECT ai_summary, ai_summary_key_points, ai_summary_updated_at FROM tickets WHERE id = ?",
+            (ticket_id,),
+        ).fetchone()
+
+        return jsonify(
+            {
+                "summary": updated["ai_summary"],
+                "key_points": parse_stored_key_points(updated["ai_summary_key_points"]),
+                "cached": False,
+                "updated_at": updated["ai_summary_updated_at"],
+                "ticket_id": ticket_id,
+            }
+        )
+
+    # Direct text summarization (staff-only)
+    message = data.get("message", "")
+    try:
+        result = summarize_text(message)
+    except SummaryServiceError as exc:
+        return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+    except Exception:
+        current_app.logger.error("Unexpected error during direct ticket summarization")
+        return (
+            jsonify(
+                {
+                    "error": "Unable to summarize ticket right now. Please try again later.",
+                    "code": "unexpected_error",
+                }
+            ),
+            500,
+        )
+
+    return jsonify(
+        {
+            "summary": result["summary"],
+            "key_points": result["key_points"],
+            "cached": False,
+        }
+    )
+
+
+@api_bp.route("/tickets/<int:ticket_id>/summary", methods=["GET"])
+def get_ticket_summary(ticket_id: int):
+    """Return the cached AI summary for a ticket if present (staff-only, company-scoped)."""
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    db = get_db()
+    ticket = db.execute(
+        """
+        SELECT id, ticket_code, company_id, ai_summary, ai_summary_key_points, ai_summary_updated_at
+        FROM tickets
+        WHERE id = ?
+        """,
+        (ticket_id,),
+    ).fetchone()
+    if ticket is None:
+        return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+    if ticket["company_id"] != user["company_id"]:
+        return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+    key_points = parse_stored_key_points(ticket["ai_summary_key_points"])
+    has_summary = bool(ticket["ai_summary"] and key_points)
+    return jsonify(
+        {
+            "ticket_id": ticket["id"],
+            "ticket_code": ticket["ticket_code"],
+            "has_summary": has_summary,
+            "summary": ticket["ai_summary"] if has_summary else None,
+            "key_points": key_points if has_summary else [],
+            "updated_at": ticket["ai_summary_updated_at"] if has_summary else None,
         }
     )
