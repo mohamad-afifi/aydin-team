@@ -60,6 +60,7 @@ UNIFIED_SQL = f"""
            o.service_item AS product, o.priority,
            {_PRIORITY_RANK_SQL.format(col='o.priority')} AS priority_rank,
            o.status, o.assigned_to, u.full_name AS assignee_name,
+           0 AS is_flagged, '' AS flag_reason, NULL AS sentiment,
            o.created_at, o.updated_at
     FROM orders o LEFT JOIN users u ON u.id = o.assigned_to
     UNION ALL
@@ -68,6 +69,7 @@ UNIFIED_SQL = f"""
            t.category, t.priority,
            {_PRIORITY_RANK_SQL.format(col='t.priority')},
            t.status, t.assigned_to, u.full_name,
+           COALESCE(t.is_flagged, 0), COALESCE(t.flag_reason, ''), t.sentiment,
            t.created_at, t.updated_at
     FROM tickets t LEFT JOIN users u ON u.id = t.assigned_to
 """

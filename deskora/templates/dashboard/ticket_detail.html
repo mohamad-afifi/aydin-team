@@ -17,6 +17,9 @@
       <div class="card-header">
         <h2 class="card-title">Problem Report</h2>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          {% if ticket['is_flagged'] %}
+            <span class="badge badge-flagged" title="{{ ticket['flag_reason'] or 'Flagged for urgent attention' }}">Flagged</span>
+          {% endif %}
           <span class="badge badge-{{ ticket['status'] }}">{{ ticket['status'].replace('_', ' ') }}</span>
           <span class="badge badge-{{ ticket['priority'] }}">{{ ticket['priority'] }} priority</span>
           <span
@@ -32,6 +35,21 @@
           >{{ ticket['ai_category'] or '' }}</span>
         </div>
       </div>
+
+      {% if ticket['is_flagged'] %}
+        <div class="smart-trigger-banner" role="status">
+          <div>
+            <div class="smart-trigger-banner-title">Flagged for Urgent Attention</div>
+            <div class="smart-trigger-banner-sub">
+              {{ ticket['flag_reason'] or 'Angry customer sentiment detected by Smart Trigger' }}
+              {% if ticket['flagged_at'] %}&middot; {{ ticket['flagged_at'] }}{% endif %}
+            </div>
+          </div>
+          <form method="post" action="{{ url_for('dashboard.clear_ticket_flag', ticket_id=ticket['id']) }}" style="margin:0;">
+            <button type="submit" class="btn btn-secondary btn-sm">Clear Flag</button>
+          </form>
+        </div>
+      {% endif %}
 
       <div class="meta-list">
         <div class="meta-item"><span>Category</span><strong>{{ ticket['category'] }}</strong></div>

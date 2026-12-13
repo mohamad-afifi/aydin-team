@@ -1,4 +1,5 @@
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from deskora.ai.smart_trigger import get_ticket_trigger_events
 from deskora.auth.decorators import staff_required
 from deskora.database import get_db, get_internal_notes, get_public_ticket_comments
 
@@ -89,6 +90,10 @@ def overview():
         "urgent_tickets": db.execute(
             "SELECT COUNT(*) FROM tickets WHERE priority = 'urgent' AND status IN ('open', 'in_progress')"
         ).fetchone()[0],
+        "flagged_tickets": db.execute(
+            "SELECT COUNT(*) FROM tickets WHERE is_flagged = 1 AND company_id = ?",
+            (g.user["company_id"],),
+        ).fetchone()[0],
         "resolved_tickets": db.execute(
             "SELECT COUNT(*) FROM tickets WHERE status IN ('resolved', 'closed')"
         ).fetchone()[0],
@@ -110,7 +115,9 @@ def overview():
         SELECT t.*, u.full_name AS assignee_name
         FROM tickets t
         LEFT JOIN users u ON t.assigned_to = u.id
+        WHERE t.company_id = ?
         ORDER BY
+            t.is_flagged DESC,
             CASE t.priority
                 WHEN 'urgent' THEN 1
                 WHEN 'high' THEN 2
@@ -119,7 +126,8 @@ def overview():
             END,
             t.created_at DESC
         LIMIT 5
-        """
+        """,
+        (g.user["company_id"],),
     ).fetchall()
 
     team_workload = db.execute(
@@ -249,6 +257,7 @@ def tickets_list():
     status = request.args.get("status", "").strip().lower()
     priority = request.args.get("priority", "").strip().lower()
     category = request.args.get("category", "").strip()
+    flagged = request.args.get("flagged", "").strip()
     search = request.args.get("q", "").strip()
 
     query = """
@@ -268,6 +277,8 @@ def tickets_list():
     if category:
         query += " AND t.category = ?"
         params.append(category)
+    if flagged == "1":
+        query += " AND t.is_flagged = 1"
     if search:
         query += " AND (LOWER(t.ticket_code) LIKE ? OR LOWER(t.customer_name) LIKE ? OR LOWER(t.subject) LIKE ?)"
         like = f"%{search.lower()}%"
@@ -275,6 +286,7 @@ def tickets_list():
 
     query += """
         ORDER BY
+            t.is_flagged DESC,
             CASE t.priority
                 WHEN 'urgent' THEN 1
                 WHEN 'high' THEN 2
@@ -291,7 +303,7 @@ def tickets_list():
         statuses=TICKET_STATUSES,
         priorities=PRIORITIES,
         categories=("Technical", "Billing", "Delivery", "Account", "Other"),
-        filters={"status": status, "priority": priority, "category": category, "q": search},
+        filters={"status": status, "priority": priority, "category": category, "flagged": flagged, "q": search},
     )
 
 
@@ -348,6 +360,7 @@ def ticket_detail(ticket_id: int):
     comments = get_public_ticket_comments(db, ticket_id)
     internal_notes = get_internal_notes(db, ticket_id, g.user["company_id"])
     staff_members = _get_staff_members(db, g.user["company_id"])
+    trigger_events = get_ticket_trigger_events(db, ticket_id, g.user["company_id"])
 
     related_order = None
     if ticket["order_code"]:
@@ -361,11 +374,31 @@ def ticket_detail(ticket_id: int):
         ticket=ticket,
         comments=comments,
         internal_notes=internal_notes,
+        trigger_events=trigger_events,
         related_order=related_order,
         staff_members=staff_members,
         statuses=TICKET_STATUSES,
         priorities=PRIORITIES,
     )
+
+
+@dashboard_bp.route("/tickets/<int:ticket_id>/clear-flag", methods=["POST"])
+@staff_required
+def clear_ticket_flag(ticket_id: int):
+    """Clear an automatic Smart Trigger flag once support staff have reviewed the ticket."""
+    db = get_db()
+    ticket = _get_authorized_ticket(db, ticket_id)
+    db.execute(
+        """
+        UPDATE tickets
+        SET is_flagged = 0, flag_reason = NULL, flagged_at = NULL, updated_at = datetime('now')
+        WHERE id = ? AND company_id = ?
+        """,
+        (ticket_id, g.user["company_id"]),
+    )
+    db.commit()
+    flash(f"Urgent flag cleared for {ticket['ticket_code']}.", "info")
+    return redirect(url_for("dashboard.ticket_detail", ticket_id=ticket_id))
 
 
 @dashboard_bp.route("/tickets/<int:ticket_id>/notes", methods=["POST"])

@@ -54,8 +54,12 @@ def init_db() -> None:
     _ensure_column(db, "tickets", "ai_category_reason", "TEXT")
     _ensure_column(db, "tickets", "ai_category_analyzed_at", "TEXT")
     _ensure_column(db, "tickets", "ai_category_text_hash", "TEXT")
+    _ensure_column(db, "tickets", "is_flagged", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "tickets", "flag_reason", "TEXT")
+    _ensure_column(db, "tickets", "flagged_at", "TEXT")
     _ensure_column(db, "ticket_comments", "updated_at", "TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS idx_tickets_company ON tickets (company_id)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_tickets_flagged ON tickets (is_flagged)")
     db.commit()
 
 

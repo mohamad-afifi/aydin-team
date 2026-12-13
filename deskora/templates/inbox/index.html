@@ -160,7 +160,12 @@
                 {% if r.request_type == 'ticket' %}<br /><span class="muted small">{{ r.product }}</span>{% endif %}
               </td>
               <td data-label="Priority"><span class="badge badge-{{ r.priority }}">{{ r.priority }}</span></td>
-              <td data-label="Status"><span class="badge badge-{{ r.status }}">{{ r.status.replace('_', ' ') }}</span></td>
+              <td data-label="Status">
+                <span class="badge badge-{{ r.status }}">{{ r.status.replace('_', ' ') }}</span>
+                {% if r.is_flagged %}
+                  <span class="badge badge-flagged" title="{{ r.flag_reason or 'Flagged for urgent attention' }}" style="margin-left:4px;">Flagged</span>
+                {% endif %}
+              </td>
               <td data-label="Agent">
                 {% if r.assignee_name %}{{ r.assignee_name }}{% else %}<span class="unassigned">Unassigned</span>{% endif %}
               </td>

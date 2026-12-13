@@ -38,8 +38,12 @@
       <option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>
     {% endfor %}
   </select>
+  <select name="flagged" class="form-control" aria-label="Flag filter">
+    <option value="">All Tickets</option>
+    <option value="1" {% if filters.flagged == '1' %}selected{% endif %}>Flagged Only</option>
+  </select>
   <button type="submit" class="btn btn-primary">Filter</button>
-  {% if filters.q or filters.status or filters.priority or filters.category %}
+  {% if filters.q or filters.status or filters.priority or filters.category or filters.flagged %}
     <a class="btn btn-ghost" href="{{ url_for('dashboard.tickets_list') }}">Reset</a>
   {% endif %}
 </form>
@@ -83,6 +87,9 @@
               <td><span class="badge badge-{{ t['priority'] }}">{{ t['priority'] }}</span></td>
               <td>
                 <span class="badge badge-{{ t['status'] }}">{{ t['status'].replace('_', ' ') }}</span>
+                {% if t['is_flagged'] %}
+                  <span class="badge badge-flagged" title="{{ t['flag_reason'] or 'Flagged for urgent attention' }}" style="margin-left:4px;">Flagged</span>
+                {% endif %}
                 {% if t['sentiment'] %}
                   <span class="badge badge-sentiment-{{ t['sentiment']|lower }}" style="margin-left:4px;">{{ t['sentiment'] }}</span>
                 {% endif %}
