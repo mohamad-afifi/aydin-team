@@ -169,4 +169,6 @@ All AI features in Deskora run strictly on the Flask backend (`deskora/ai/`), re
 | Feature | Built By | Branch | Provider & Model | Status / Shoot-out Outcome |
 | :--- | :--- | :--- | :--- | :--- |
 | **Sentiment Analysis** (Angry / Neutral / Happy badge) | Mohamad Afifi | `ai/sentiment-analysis` | Google Gemini (`gemini-3.5-flash-lite`) | Merged into `main` (no shoot-out) |
-| **Translate** (Reply in the customer's language + translate customer ticket) | Selim Ahmetoğlu | `ai/selim-translate` | Google Gemini (`gemini-3.5-flash-lite`) | Open PR into `main` (update winner after team review/shoot-out) |
+| **Auto-Category** (Billing, Delivery, Technical, Account, Other) | Ahmed Abdullah | `ai/ahmed-autocategory` | Google Gemini (`gemini-3.5-flash-lite`) | Merged into `main` (PR #6) |
+| **Translate** (Reply in the customer's language + translate customer ticket) | Selim Ahmetoğlu | `ai/selim-translate` | Google Gemini (`gemini-3.5-flash-lite`) | Merged into `main` (PR #7) |
+| **Draft Reply** (AI-suggested reply the agent edits before sending) | Selim Ahmetoğlu | `ai/selim-draft-reply` | Google Gemini (`gemini-3.5-flash-lite`) | Open PR into `main` |
