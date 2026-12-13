@@ -473,39 +473,100 @@
     </section>
   </div>
 
-  <div class="card">
-    <h2 class="card-title" style="margin-bottom:14px;">Ticket Controls</h2>
-    <form method="post">
-      <input type="hidden" name="action" value="update" />
-      <div class="form-group">
-        <label for="status">Status</label>
-        <select id="status" name="status" class="form-control">
-          {% for s in statuses %}
-            <option value="{{ s }}" {% if ticket['status'] == s %}selected{% endif %}>{{ s.replace('_', ' ')|capitalize }}</option>
-          {% endfor %}
-        </select>
+  <div style="display:flex; flex-direction:column; gap:20px;">
+    <div class="card">
+      <h2 class="card-title" style="margin-bottom:14px;">Ticket Controls</h2>
+      <form method="post">
+        <input type="hidden" name="action" value="update" />
+        <div class="form-group">
+          <label for="status">Status</label>
+          <select id="status" name="status" class="form-control">
+            {% for s in statuses %}
+              <option value="{{ s }}" {% if ticket['status'] == s %}selected{% endif %}>{{ s.replace('_', ' ')|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="priority">Priority</label>
+          <select id="priority" name="priority" class="form-control">
+            {% for p in priorities %}
+              <option value="{{ p }}" {% if ticket['priority'] == p %}selected{% endif %}>{{ p|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="assigned_to">Assigned Support Agent</label>
+          <select id="assigned_to" name="assigned_to" class="form-control">
+            <option value="">Unassigned</option>
+            {% for member in staff_members %}
+              <option value="{{ member['id'] }}" {% if ticket['assigned_to'] == member['id'] %}selected{% endif %}>
+                {{ member['full_name'] }} ({{ member['role'] }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Update Ticket</button>
+      </form>
+    </div>
+
+    {% set checklist_total = checklist_items|length %}
+    {% set checklist_completed = checklist_items|selectattr('done')|list|length %}
+    <section
+      class="card action-checklist-card"
+      aria-labelledby="action-checklist-heading"
+      data-action-checklist-widget
+      data-ticket-id="{{ ticket['id'] }}"
+      data-generate-url="{{ url_for('api.generate_ticket_checklist', ticket_id=ticket['id']) }}"
+      data-toggle-url-template="/api/tickets/{{ ticket['id'] }}/checklist/__ITEM_ID__"
+    >
+      <div class="card-header" style="margin-bottom:12px;">
+        <div>
+          <h2 class="card-title" id="action-checklist-heading">Internal Action Checklist</h2>
+        </div>
+        <span
+          class="checklist-progress-pill"
+          data-checklist-progress
+          {% if not checklist_items %}hidden{% endif %}
+        >{{ checklist_completed }} / {{ checklist_total }} completed</span>
       </div>
-      <div class="form-group">
-        <label for="priority">Priority</label>
-        <select id="priority" name="priority" class="form-control">
-          {% for p in priorities %}
-            <option value="{{ p }}" {% if ticket['priority'] == p %}selected{% endif %}>{{ p|capitalize }}</option>
-          {% endfor %}
-        </select>
+
+      <div class="action-checklist-controls">
+        <button type="button" class="btn btn-secondary btn-sm" data-checklist-generate>
+          {{ 'Regenerate' if checklist_items else 'Generate Checklist' }}
+        </button>
+        <span class="sentiment-loading" data-checklist-loading role="status" aria-live="polite" hidden>
+          <span class="sentiment-spinner" aria-hidden="true"></span>
+          <span>Generating...</span>
+        </span>
       </div>
-      <div class="form-group">
-        <label for="assigned_to">Assigned Support Agent</label>
-        <select id="assigned_to" name="assigned_to" class="form-control">
-          <option value="">Unassigned</option>
-          {% for member in staff_members %}
-            <option value="{{ member['id'] }}" {% if ticket['assigned_to'] == member['id'] %}selected{% endif %}>
-              {{ member['full_name'] }} ({{ member['role'] }})
-            </option>
-          {% endfor %}
-        </select>
-      </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;">Update Ticket</button>
-    </form>
+
+      <p class="muted action-checklist-empty" data-checklist-empty {% if checklist_items %}hidden{% endif %}>
+        No action checklist yet. Generate concrete internal steps to resolve this ticket.
+      </p>
+
+      <ul class="action-checklist-list" data-checklist-list {% if not checklist_items %}hidden{% endif %}>
+        {% for item in checklist_items %}
+          <li class="action-checklist-item{% if item['done'] %} is-done{% endif %}" data-checklist-item="{{ item['id'] }}">
+            <label class="action-checklist-label">
+              <input
+                type="checkbox"
+                class="action-checklist-checkbox"
+                data-checklist-checkbox
+                data-item-id="{{ item['id'] }}"
+                {% if item['done'] %}checked{% endif %}
+              />
+              <span class="action-checklist-text">{{ item['step'] }}</span>
+            </label>
+          </li>
+        {% endfor %}
+      </ul>
+
+      <div class="sentiment-error" data-checklist-error role="alert" hidden></div>
+
+      <p class="muted" style="font-size:0.8rem; margin:12px 0 0;">
+        Internal to support staff only. Checking items never auto-sends replies or changes ticket status.
+      </p>
+    </section>
   </div>
 </div>
 {% endblock %}

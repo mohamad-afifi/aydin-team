@@ -3,6 +3,10 @@ import json
 import time
 
 from flask import Blueprint, current_app, g, jsonify, request
+from deskora.ai.action_checklist import (
+    ActionChecklistServiceError,
+    generate_action_checklist,
+)
 from deskora.ai.autocategory import (
     VALID_AUTOCATEGORIES,
     AutoCategoryServiceError,
@@ -42,6 +46,8 @@ from deskora.database import (
     generate_ticket_code,
     get_db,
     get_public_ticket_comments,
+    get_ticket_checklist_items,
+    replace_ticket_checklist_items,
 )
 
 api_bp = Blueprint("api", __name__)
@@ -53,6 +59,7 @@ _AUTOCATEGORY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _TRANSLATE_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _DRAFT_REPLY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _SUMMARY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
+_ACTION_CHECKLIST_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 
 
 def _check_rate_limit(log: dict[int, list[float]], config_key: str, user_id: int) -> bool:
@@ -94,6 +101,11 @@ def _check_draft_reply_rate_limit(user_id: int) -> bool:
 def _check_summary_rate_limit(user_id: int) -> bool:
     """Return True if the staff user is within the per-minute summary request limit."""
     return _check_rate_limit(_SUMMARY_REQUEST_LOG, "SUMMARY_RATE_LIMIT_PER_MIN", user_id)
+
+
+def _check_action_checklist_rate_limit(user_id: int) -> bool:
+    """Return True if the staff user is within the per-minute action checklist request limit."""
+    return _check_rate_limit(_ACTION_CHECKLIST_REQUEST_LOG, "ACTION_CHECKLIST_RATE_LIMIT_PER_MIN", user_id)
 
 
 def _row_to_dict(row):
@@ -1048,3 +1060,123 @@ def get_ticket_summary(ticket_id: int):
             "updated_at": ticket["ai_summary_updated_at"] if has_summary else None,
         }
     )
+
+
+def _build_checklist_response(ticket_id: int, items: list[dict]) -> dict:
+    """Build a consistent JSON payload for ticket action checklist endpoints."""
+    completed_count = sum(1 for item in items if item["done"])
+    return {
+        "ticket_id": ticket_id,
+        "items": items,
+        "completed_count": completed_count,
+        "total_count": len(items),
+    }
+
+
+@api_bp.route("/tickets/<int:ticket_id>/checklist/generate", methods=["POST"])
+def generate_ticket_checklist(ticket_id: int):
+    """Generate or regenerate an internal agent action checklist for a ticket (staff-only)."""
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    if not _check_action_checklist_rate_limit(user["id"]):
+        return (
+            jsonify(
+                {
+                    "error": "Too many checklist generation requests. Please wait a minute and try again.",
+                    "code": "rate_limited",
+                }
+            ),
+            429,
+        )
+
+    db = get_db()
+    ticket = db.execute(
+        """
+        SELECT id, ticket_code, order_code, category, priority, status,
+               subject, description, company_id
+        FROM tickets
+        WHERE id = ?
+        """,
+        (ticket_id,),
+    ).fetchone()
+    if ticket is None:
+        return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+    if ticket["company_id"] != user["company_id"]:
+        return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+    try:
+        result = generate_action_checklist(dict(ticket))
+    except ActionChecklistServiceError as exc:
+        return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+    except Exception:
+        current_app.logger.error("Unexpected error during action checklist generation for ticket_id=%s", ticket_id)
+        return (
+            jsonify(
+                {
+                    "error": "Unable to generate an action checklist right now. Please try again later.",
+                    "code": "unexpected_error",
+                }
+            ),
+            500,
+        )
+
+    saved_items = replace_ticket_checklist_items(db, ticket_id, result["items"])
+    return jsonify(_build_checklist_response(ticket_id, saved_items))
+
+
+@api_bp.route("/tickets/<int:ticket_id>/checklist/<int:item_id>", methods=["PATCH", "POST"])
+def toggle_ticket_checklist_item(ticket_id: int, item_id: int):
+    """Toggle or set the done state of a single ticket checklist item (staff-only)."""
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    db = get_db()
+    ticket = db.execute(
+        "SELECT id, company_id FROM tickets WHERE id = ?",
+        (ticket_id,),
+    ).fetchone()
+    if ticket is None:
+        return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+    if ticket["company_id"] != user["company_id"]:
+        return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+    item = db.execute(
+        "SELECT id, ticket_id, done FROM ticket_checklist_items WHERE id = ? AND ticket_id = ?",
+        (item_id, ticket_id),
+    ).fetchone()
+    if item is None:
+        return jsonify({"error": "Checklist item not found.", "code": "not_found"}), 404
+
+    data = request.get_json(silent=True)
+    if data is not None and not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON request body.", "code": "invalid_input"}), 400
+
+    if isinstance(data, dict) and "done" in data:
+        if not isinstance(data["done"], bool):
+            return jsonify({"error": "'done' must be a boolean.", "code": "invalid_input"}), 400
+        new_done = 1 if data["done"] else 0
+    else:
+        new_done = 0 if item["done"] else 1
+
+    db.execute(
+        """
+        UPDATE ticket_checklist_items
+        SET done = ?, updated_at = datetime('now')
+        WHERE id = ? AND ticket_id = ?
+        """,
+        (new_done, item_id, ticket_id),
+    )
+    db.commit()
+
+    items = get_ticket_checklist_items(db, ticket_id)
+    updated_item = next((entry for entry in items if entry["id"] == item_id), None)
+    payload = _build_checklist_response(ticket_id, items)
+    payload["item"] = updated_item
+    return jsonify(payload)

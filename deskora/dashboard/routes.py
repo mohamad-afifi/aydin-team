@@ -2,7 +2,12 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from deskora.ai.smart_trigger import get_ticket_trigger_events
 from deskora.ai.summary import parse_stored_key_points
 from deskora.auth.decorators import staff_required
-from deskora.database import get_db, get_internal_notes, get_public_ticket_comments
+from deskora.database import (
+    get_db,
+    get_internal_notes,
+    get_public_ticket_comments,
+    get_ticket_checklist_items,
+)
 
 dashboard_bp = Blueprint("dashboard", __name__)
 
@@ -360,6 +365,7 @@ def ticket_detail(ticket_id: int):
 
     comments = get_public_ticket_comments(db, ticket_id)
     internal_notes = get_internal_notes(db, ticket_id, g.user["company_id"])
+    checklist_items = get_ticket_checklist_items(db, ticket_id)
     staff_members = _get_staff_members(db, g.user["company_id"])
     trigger_events = get_ticket_trigger_events(db, ticket_id, g.user["company_id"])
     summary_key_points = parse_stored_key_points(ticket["ai_summary_key_points"])
@@ -376,6 +382,7 @@ def ticket_detail(ticket_id: int):
         ticket=ticket,
         comments=comments,
         internal_notes=internal_notes,
+        checklist_items=checklist_items,
         trigger_events=trigger_events,
         summary_key_points=summary_key_points,
         related_order=related_order,

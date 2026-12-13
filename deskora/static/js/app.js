@@ -939,4 +939,198 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   });
+
+  // AI Internal Action Checklist widget (calls Deskora backend API only)
+  document.querySelectorAll("[data-action-checklist-widget]").forEach((widget) => {
+    const generateBtn = widget.querySelector("[data-checklist-generate]");
+    const loadingEl = widget.querySelector("[data-checklist-loading]");
+    const progressEl = widget.querySelector("[data-checklist-progress]");
+    const emptyEl = widget.querySelector("[data-checklist-empty]");
+    const listEl = widget.querySelector("[data-checklist-list]");
+    const errorEl = widget.querySelector("[data-checklist-error]");
+    const ticketId = Number(widget.dataset.ticketId || "0");
+    const generateUrl = widget.dataset.generateUrl || `/api/tickets/${ticketId}/checklist/generate`;
+    const toggleUrlTemplate =
+      widget.dataset.toggleUrlTemplate || `/api/tickets/${ticketId}/checklist/__ITEM_ID__`;
+
+    if (!generateBtn || !listEl || !ticketId) return;
+
+    const showChecklistError = (message) => {
+      if (!errorEl) return;
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    };
+
+    const clearChecklistError = () => {
+      if (!errorEl) return;
+      errorEl.textContent = "";
+      errorEl.hidden = true;
+    };
+
+    const updateProgress = (completedCount, totalCount) => {
+      if (!progressEl) return;
+      if (!totalCount) {
+        progressEl.hidden = true;
+        progressEl.textContent = "";
+        return;
+      }
+      progressEl.textContent = `${completedCount} / ${totalCount} completed`;
+      progressEl.hidden = false;
+    };
+
+    const renderChecklist = (items, completedCount, totalCount) => {
+      listEl.innerHTML = "";
+      if (!Array.isArray(items) || items.length === 0) {
+        listEl.hidden = true;
+        if (emptyEl) emptyEl.hidden = false;
+        generateBtn.textContent = "Generate Checklist";
+        updateProgress(0, 0);
+        return;
+      }
+
+      items.forEach((item) => {
+        const li = document.createElement("li");
+        li.className = `action-checklist-item${item.done ? " is-done" : ""}`;
+        li.dataset.checklistItem = String(item.id);
+
+        const label = document.createElement("label");
+        label.className = "action-checklist-label";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "action-checklist-checkbox";
+        checkbox.dataset.checklistCheckbox = "";
+        checkbox.dataset.itemId = String(item.id);
+        checkbox.checked = Boolean(item.done);
+
+        const span = document.createElement("span");
+        span.className = "action-checklist-text";
+        span.textContent = item.step;
+
+        label.appendChild(checkbox);
+        label.appendChild(span);
+        li.appendChild(label);
+        listEl.appendChild(li);
+      });
+
+      listEl.hidden = false;
+      if (emptyEl) emptyEl.hidden = true;
+      generateBtn.textContent = "Regenerate";
+      updateProgress(completedCount, totalCount);
+    };
+
+    generateBtn.addEventListener("click", async () => {
+      clearChecklistError();
+      generateBtn.disabled = true;
+      if (loadingEl) loadingEl.hidden = false;
+
+      try {
+        const response = await fetch(generateUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({}),
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        if (!response.ok || !Array.isArray(payload.items)) {
+          showChecklistError(
+            payload.error || "Unable to generate an action checklist right now. Please try again."
+          );
+          return;
+        }
+
+        const totalCount =
+          typeof payload.total_count === "number" ? payload.total_count : payload.items.length;
+        const completedCount =
+          typeof payload.completed_count === "number"
+            ? payload.completed_count
+            : payload.items.filter((i) => i.done).length;
+
+        renderChecklist(payload.items, completedCount, totalCount);
+        showToast("Action checklist generated");
+      } catch {
+        showChecklistError(
+          "Network error while reaching Deskora. Please check your connection and try again."
+        );
+      } finally {
+        if (loadingEl) loadingEl.hidden = true;
+        generateBtn.disabled = false;
+      }
+    });
+
+    listEl.addEventListener("change", async (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || !target.matches("[data-checklist-checkbox]")) {
+        return;
+      }
+
+      const itemId = Number(target.dataset.itemId || "0");
+      if (!itemId) return;
+
+      const nextDone = target.checked;
+      const listItem = target.closest(".action-checklist-item");
+      clearChecklistError();
+      target.disabled = true;
+
+      try {
+        const toggleUrl = toggleUrlTemplate.replace("__ITEM_ID__", String(itemId));
+        const response = await fetch(toggleUrl, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({ done: nextDone }),
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        if (!response.ok || !payload.item) {
+          target.checked = !nextDone;
+          if (listItem) {
+            listItem.classList.toggle("is-done", target.checked);
+          }
+          showChecklistError(
+            payload.error || "Unable to save checklist state right now. Please try again."
+          );
+          return;
+        }
+
+        target.checked = Boolean(payload.item.done);
+        if (listItem) {
+          listItem.classList.toggle("is-done", Boolean(payload.item.done));
+        }
+
+        if (typeof payload.completed_count === "number" && typeof payload.total_count === "number") {
+          updateProgress(payload.completed_count, payload.total_count);
+        }
+      } catch {
+        target.checked = !nextDone;
+        if (listItem) {
+          listItem.classList.toggle("is-done", target.checked);
+        }
+        showChecklistError(
+          "Network error while saving checklist state. Please check your connection and try again."
+        );
+      } finally {
+        target.disabled = false;
+      }
+    });
+  });
 });
