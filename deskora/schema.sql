@@ -103,6 +103,17 @@ CREATE TABLE IF NOT EXISTS smart_trigger_events (
     FOREIGN KEY (comment_id) REFERENCES ticket_comments (id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS ticket_checklist_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id INTEGER NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    step TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (ticket_id) REFERENCES tickets (id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status);
 CREATE INDEX IF NOT EXISTS idx_orders_code ON orders (order_code);
 CREATE INDEX IF NOT EXISTS idx_orders_assigned ON orders (assigned_to);
@@ -113,4 +124,5 @@ CREATE INDEX IF NOT EXISTS idx_ticket_comments_ticket_internal ON ticket_comment
 CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets (assigned_to);
 CREATE INDEX IF NOT EXISTS idx_tickets_created ON tickets (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_smart_trigger_ticket ON smart_trigger_events (ticket_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ticket_checklist_ticket ON ticket_checklist_items (ticket_id, position, id);
 CREATE INDEX IF NOT EXISTS idx_faqs_category ON faqs (category);
