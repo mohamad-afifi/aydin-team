@@ -60,6 +60,9 @@ def init_db() -> None:
     _ensure_column(db, "ticket_comments", "updated_at", "TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS idx_tickets_company ON tickets (company_id)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_tickets_flagged ON tickets (is_flagged)")
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ticket_checklist_ticket ON ticket_checklist_items (ticket_id, position, id)"
+    )
     db.commit()
 
 
@@ -89,6 +92,49 @@ def get_internal_notes(db: sqlite3.Connection, ticket_id: int, company_id: str):
         """,
         (ticket_id, company_id),
     ).fetchall()
+
+
+def get_ticket_checklist_items(db: sqlite3.Connection, ticket_id: int) -> list[dict]:
+    """Return a ticket's internal action checklist items ordered by position."""
+    rows = db.execute(
+        """
+        SELECT id, ticket_id, position, step, done, created_at, updated_at
+        FROM ticket_checklist_items
+        WHERE ticket_id = ?
+        ORDER BY position ASC, id ASC
+        """,
+        (ticket_id,),
+    ).fetchall()
+    return [
+        {
+            "id": row["id"],
+            "ticket_id": row["ticket_id"],
+            "position": row["position"],
+            "step": row["step"],
+            "done": bool(row["done"]),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+        for row in rows
+    ]
+
+
+def replace_ticket_checklist_items(
+    db: sqlite3.Connection,
+    ticket_id: int,
+    items: list[dict[str, str]],
+) -> list[dict]:
+    """Replace all checklist items for a ticket with newly generated unchecked steps."""
+    db.execute("DELETE FROM ticket_checklist_items WHERE ticket_id = ?", (ticket_id,))
+    db.executemany(
+        """
+        INSERT INTO ticket_checklist_items (ticket_id, position, step, done)
+        VALUES (?, ?, ?, 0)
+        """,
+        [(ticket_id, idx, item["step"]) for idx, item in enumerate(items)],
+    )
+    db.commit()
+    return get_ticket_checklist_items(db, ticket_id)
 
 
 def generate_order_code(db: sqlite3.Connection) -> str:
