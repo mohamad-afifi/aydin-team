@@ -7,6 +7,10 @@ from deskora.ai.autocategory import (
     AutoCategoryServiceError,
     classify_ticket_category,
 )
+from deskora.ai.draft_reply import (
+    DraftReplyServiceError,
+    generate_ticket_draft_reply,
+)
 from deskora.ai.sentiment import (
     VALID_SENTIMENTS,
     SentimentServiceError,
@@ -25,7 +29,12 @@ from deskora.ai.translate import (
     translate_customer_message,
     translate_reply_for_customer,
 )
-from deskora.database import generate_order_code, generate_ticket_code, get_db
+from deskora.database import (
+    generate_order_code,
+    generate_ticket_code,
+    get_db,
+    get_public_ticket_comments,
+)
 
 api_bp = Blueprint("api", __name__)
 
@@ -34,6 +43,7 @@ VALID_CATEGORIES = {"Technical", "Billing", "Delivery", "Account", "Other"}
 _SENTIMENT_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _AUTOCATEGORY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 _TRANSLATE_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
+_DRAFT_REPLY_REQUEST_LOG: dict[int, list[float]] = defaultdict(list)
 
 
 def _check_rate_limit(log: dict[int, list[float]], config_key: str, user_id: int) -> bool:
@@ -65,6 +75,11 @@ def _check_autocategory_rate_limit(user_id: int) -> bool:
 def _check_translate_rate_limit(user_id: int) -> bool:
     """Return True if the staff user is within the per-minute translation request limit."""
     return _check_rate_limit(_TRANSLATE_REQUEST_LOG, "TRANSLATE_RATE_LIMIT_PER_MIN", user_id)
+
+
+def _check_draft_reply_rate_limit(user_id: int) -> bool:
+    """Return True if the staff user is within the per-minute draft reply request limit."""
+    return _check_rate_limit(_DRAFT_REPLY_REQUEST_LOG, "DRAFT_REPLY_RATE_LIMIT_PER_MIN", user_id)
 
 
 def _row_to_dict(row):
@@ -730,5 +745,89 @@ def ticket_trigger_history(ticket_id: int):
             "flagged_at": ticket["flagged_at"],
             "sentiment": ticket["sentiment"],
             "events": [_row_to_dict(e) for e in events],
+        }
+    )
+
+
+@api_bp.route("/draft-reply", methods=["POST"])
+def generate_draft_reply():
+    """Generate a suggested customer reply draft for a ticket via Google Gemini (staff-only).
+
+    Only public ticket details and public comments are used (never internal notes).
+    Never posts or sends a reply automatically; a human agent always reviews and presses Send.
+    """
+    user = g.get("user")
+    if user is None:
+        return jsonify({"error": "Authentication required.", "code": "unauthenticated"}), 401
+    if user["role"] not in ("agent", "admin"):
+        return jsonify({"error": "Support staff permissions are required.", "code": "forbidden"}), 403
+
+    if not _check_draft_reply_rate_limit(user["id"]):
+        return (
+            jsonify(
+                {
+                    "error": "Too many draft reply requests. Please wait a minute and try again.",
+                    "code": "rate_limited",
+                }
+            ),
+            429,
+        )
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Invalid JSON request body.", "code": "invalid_input"}), 400
+
+    ticket_id_raw = data.get("ticket_id")
+    try:
+        ticket_id = int(ticket_id_raw)
+        if ticket_id <= 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({"error": "A valid ticket_id is required.", "code": "invalid_input"}), 400
+
+    db = get_db()
+    ticket = db.execute(
+        """
+        SELECT id, ticket_code, customer_name, order_code, category, priority, status,
+               subject, description, company_id
+        FROM tickets
+        WHERE id = ?
+        """,
+        (ticket_id,),
+    ).fetchone()
+    if ticket is None:
+        return jsonify({"error": "Ticket not found.", "code": "not_found"}), 404
+    if ticket["company_id"] != user["company_id"]:
+        return jsonify({"error": "You do not have access to this ticket.", "code": "forbidden"}), 403
+
+    public_comments = [dict(row) for row in get_public_ticket_comments(db, ticket_id)]
+    tone = data.get("tone", "empathetic")
+
+    try:
+        result = generate_ticket_draft_reply(
+            ticket=dict(ticket),
+            public_comments=public_comments,
+            tone=tone,
+        )
+    except DraftReplyServiceError as exc:
+        return jsonify({"error": exc.message, "code": exc.code}), exc.status_code
+    except Exception:
+        current_app.logger.error("Unexpected error during draft reply generation for ticket_id=%s", ticket_id)
+        return (
+            jsonify(
+                {
+                    "error": "Unable to generate a draft reply right now. Please write your reply manually.",
+                    "code": "unexpected_error",
+                }
+            ),
+            500,
+        )
+
+    return jsonify(
+        {
+            "ticket_id": ticket_id,
+            "draft": result["draft"],
+            "detected_language": result["detected_language"],
+            "tone": result["tone"],
         }
     )

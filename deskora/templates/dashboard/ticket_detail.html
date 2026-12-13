@@ -237,6 +237,46 @@
 
         <div
           class="translate-bar translate-reply-bar"
+          data-draft-reply-widget
+          data-ticket-id="{{ ticket['id'] }}"
+          data-draft-url="{{ url_for('api.generate_draft_reply') }}"
+          style="margin-bottom:10px;"
+        >
+          <div class="translate-bar-row">
+            <div class="translate-info">
+              <span class="sentiment-label">AI Draft Reply</span>
+              <span class="badge badge-translate-lang" data-draft-lang-badge hidden></span>
+            </div>
+
+            <div class="translate-controls">
+              <select
+                class="form-control form-control-sm translate-select"
+                aria-label="Tone for AI draft reply"
+                data-draft-tone
+              >
+                <option value="empathetic" selected>Empathetic tone</option>
+                <option value="professional">Professional tone</option>
+                <option value="concise">Concise tone</option>
+              </select>
+              <span class="sentiment-loading" data-draft-loading role="status" aria-live="polite" hidden>
+                <span class="sentiment-spinner" aria-hidden="true"></span>
+                <span>Drafting...</span>
+              </span>
+              <button type="button" class="btn btn-secondary btn-sm" data-draft-trigger>
+                Generate Draft
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" data-draft-restore hidden>
+                Restore Previous
+              </button>
+            </div>
+          </div>
+
+          <div class="translate-status" data-draft-status role="status" aria-live="polite" hidden></div>
+          <div class="sentiment-error" data-draft-error role="alert" hidden></div>
+        </div>
+
+        <div
+          class="translate-bar translate-reply-bar"
           data-reply-translate-widget
           data-ticket-id="{{ ticket['id'] }}"
           data-translate-url="{{ url_for('api.translate_ticket_text') }}"

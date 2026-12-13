@@ -724,4 +724,118 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   });
+
+  // 3) AI Draft Reply widget (backend-only Gemini API; human always edits & presses Send)
+  document.querySelectorAll("[data-draft-reply-widget]").forEach((widget) => {
+    const triggerBtn = widget.querySelector("[data-draft-trigger]");
+    const restoreBtn = widget.querySelector("[data-draft-restore]");
+    const toneSelect = widget.querySelector("[data-draft-tone]");
+    const langBadge = widget.querySelector("[data-draft-lang-badge]");
+    const loadingEl = widget.querySelector("[data-draft-loading]");
+    const statusEl = widget.querySelector("[data-draft-status]");
+    const errorEl = widget.querySelector("[data-draft-error]");
+    const replyTextarea = document.getElementById("reply-body");
+    const ticketId = Number(widget.dataset.ticketId || "0");
+    const draftUrl = widget.dataset.draftUrl || "/api/draft-reply";
+
+    if (!triggerBtn || !replyTextarea || !ticketId) return;
+
+    let previousText = null;
+
+    if (restoreBtn) {
+      restoreBtn.addEventListener("click", () => {
+        if (previousText === null) return;
+        replyTextarea.value = previousText;
+        replyTextarea.setAttribute("dir", "auto");
+        previousText = null;
+        restoreBtn.hidden = true;
+        if (statusEl) {
+          statusEl.textContent = "Previous reply restored.";
+          statusEl.hidden = false;
+        }
+        replyTextarea.focus();
+      });
+    }
+
+    triggerBtn.addEventListener("click", async () => {
+      const tone = toneSelect ? toneSelect.value : "empathetic";
+      const textBeforeDraft = replyTextarea.value;
+
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+      }
+      if (statusEl) {
+        statusEl.textContent = "";
+        statusEl.hidden = true;
+      }
+
+      triggerBtn.disabled = true;
+      if (toneSelect) toneSelect.disabled = true;
+      if (loadingEl) loadingEl.hidden = false;
+
+      try {
+        const response = await fetch(draftUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            ticket_id: ticketId,
+            tone,
+          }),
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        if (!response.ok || !payload.draft) {
+          const message =
+            payload.error ||
+            "Unable to generate a draft reply right now. Please write your reply manually.";
+          if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+          }
+          return;
+        }
+
+        if (textBeforeDraft.trim() && previousText === null) {
+          previousText = textBeforeDraft;
+          if (restoreBtn) restoreBtn.hidden = false;
+        }
+
+        replyTextarea.value = payload.draft;
+        applyTextDirection(replyTextarea, payload.detected_language);
+
+        if (langBadge && payload.detected_language) {
+          langBadge.textContent = `${payload.detected_language} · ${payload.tone || tone}`;
+          langBadge.hidden = false;
+        }
+
+        if (statusEl) {
+          statusEl.textContent = `Draft generated in ${payload.detected_language} (${payload.tone || tone} tone). Review or edit above, then click Send Public Reply.`;
+          statusEl.hidden = false;
+        }
+        triggerBtn.textContent = "Regenerate Draft";
+        showToast("AI draft ready to review");
+      } catch {
+        if (errorEl) {
+          errorEl.textContent =
+            "Network error while reaching Deskora. Please check your connection or write your reply manually.";
+          errorEl.hidden = false;
+        }
+      } finally {
+        if (loadingEl) loadingEl.hidden = true;
+        triggerBtn.disabled = false;
+        if (toneSelect) toneSelect.disabled = false;
+      }
+    });
+  });
 });
