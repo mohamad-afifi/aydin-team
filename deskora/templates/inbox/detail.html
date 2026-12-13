@@ -177,6 +177,55 @@
         {% endif %}
       </div>
     {% else %}
+      {% set has_summary = record.ai_summary and record.summary_key_points %}
+      <section
+        class="card summary-card"
+        aria-labelledby="inbox-ai-summary-heading"
+        data-summary-widget
+        data-ticket-id="{{ record.id }}"
+        data-summary-url="{{ url_for('api.generate_ticket_summary') }}"
+        data-has-summary="{{ 'true' if has_summary else 'false' }}"
+      >
+        <div class="card-header summary-card-header">
+          <div>
+            <h2 class="card-title" id="inbox-ai-summary-heading">AI Ticket Summary</h2>
+            <span class="sentiment-meta" data-summary-meta {% if not (has_summary and record.ai_summary_updated_at) %}hidden{% endif %}>
+              {% if has_summary and record.ai_summary_updated_at %}Updated {{ record.ai_summary_updated_at }}{% endif %}
+            </span>
+          </div>
+          <div class="sentiment-controls">
+            <span class="sentiment-loading" data-summary-loading role="status" aria-live="polite" hidden>
+              <span class="sentiment-spinner" aria-hidden="true"></span>
+              <span>Summarizing...</span>
+            </span>
+            <button type="button" class="btn btn-secondary btn-sm" data-summary-trigger>
+              {{ 'Regenerate Summary' if has_summary else 'Generate Summary' }}
+            </button>
+          </div>
+        </div>
+
+        <p class="muted summary-empty" data-summary-empty {% if has_summary %}hidden{% endif %}>
+          No AI summary generated yet. Click <strong>Generate Summary</strong> for a concise recap of this ticket and its conversation history.
+        </p>
+
+        <div class="summary-content" data-summary-content {% if not has_summary %}hidden{% endif %}>
+          <p class="summary-text" dir="auto" data-summary-text>{{ record.ai_summary if has_summary else '' }}</p>
+          <div class="summary-points-block">
+            <span class="sentiment-label">Key Points</span>
+            <ul class="summary-key-points" data-summary-points>
+              {% if has_summary %}
+                {% for point in record.summary_key_points %}
+                  <li dir="auto">{{ point }}</li>
+                {% endfor %}
+              {% endif %}
+            </ul>
+          </div>
+        </div>
+
+        <div class="sentiment-error" data-summary-error role="alert" hidden></div>
+        <p class="muted summary-footer-note">Internal support aid &mdash; never shown to customers or sent automatically.</p>
+      </section>
+
       <div class="card">
         <h2 class="card-title" style="margin-bottom:6px;">Activity &amp; Internal Notes</h2>
         <p class="muted small" style="margin-top:0;">Internal notes are private to the support team and never shown on customer tracking.</p>

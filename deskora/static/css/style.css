@@ -1796,3 +1796,66 @@ tbody tr:hover {
   opacity: 0.9;
   margin-top: 2px;
 }
+
+/* AI Ticket Summary Card */
+.summary-card {
+  border-top: 3px solid var(--primary);
+}
+
+.summary-card [hidden] {
+  display: none !important;
+}
+
+.summary-card-header {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.summary-empty {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.summary-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.summary-text {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.58;
+  color: var(--text);
+}
+
+.summary-points-block {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.summary-key-points {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+  line-height: 1.48;
+  color: var(--text);
+}
+
+.summary-footer-note {
+  margin: 12px 0 0;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 640px) {
+  .summary-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

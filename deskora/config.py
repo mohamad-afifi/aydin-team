@@ -24,6 +24,8 @@ class Config:
     TRANSLATE_RATE_LIMIT_PER_MIN = 20
     DRAFT_REPLY_MAX_LENGTH = 8000
     DRAFT_REPLY_RATE_LIMIT_PER_MIN = 20
+    SUMMARY_MAX_LENGTH = 8000
+    SUMMARY_RATE_LIMIT_PER_MIN = 20
 
 
 class DevelopmentConfig(Config):
@@ -38,6 +40,7 @@ class TestingConfig(Config):
     AUTOCATEGORY_RATE_LIMIT_PER_MIN = 0
     TRANSLATE_RATE_LIMIT_PER_MIN = 0
     DRAFT_REPLY_RATE_LIMIT_PER_MIN = 0
+    SUMMARY_RATE_LIMIT_PER_MIN = 0
 
 
 class ProductionConfig(Config):

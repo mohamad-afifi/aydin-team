@@ -838,4 +838,105 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   });
+
+  // 4) AI Ticket Summary widget (backend-only Gemini API; internal agent aid only)
+  document.querySelectorAll("[data-summary-widget]").forEach((widget) => {
+    const triggerBtn = widget.querySelector("[data-summary-trigger]");
+    const emptyEl = widget.querySelector("[data-summary-empty]");
+    const contentEl = widget.querySelector("[data-summary-content]");
+    const summaryTextEl = widget.querySelector("[data-summary-text]");
+    const pointsListEl = widget.querySelector("[data-summary-points]");
+    const metaEl = widget.querySelector("[data-summary-meta]");
+    const loadingEl = widget.querySelector("[data-summary-loading]");
+    const errorEl = widget.querySelector("[data-summary-error]");
+    const ticketId = Number(widget.dataset.ticketId || "0");
+    const summaryUrl = widget.dataset.summaryUrl || "/api/summary/generate";
+
+    if (!triggerBtn || !ticketId) return;
+
+    triggerBtn.addEventListener("click", async () => {
+      const hasExisting = widget.dataset.hasSummary === "true";
+
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+      }
+      triggerBtn.disabled = true;
+      if (loadingEl) loadingEl.hidden = false;
+
+      try {
+        const response = await fetch(summaryUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            ticket_id: ticketId,
+            force: hasExisting,
+          }),
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        const validSummary =
+          typeof payload.summary === "string" && payload.summary.trim().length > 0;
+        const validPoints =
+          Array.isArray(payload.key_points) &&
+          payload.key_points.some((item) => typeof item === "string" && item.trim().length > 0);
+
+        if (!response.ok || !validSummary || !validPoints) {
+          const message =
+            payload.error ||
+            "Unable to generate a ticket summary right now. Please try again shortly.";
+          if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+          }
+          return;
+        }
+
+        if (summaryTextEl) {
+          summaryTextEl.textContent = payload.summary;
+        }
+        if (pointsListEl) {
+          pointsListEl.textContent = "";
+          payload.key_points.forEach((point) => {
+            if (typeof point !== "string" || !point.trim()) return;
+            const li = document.createElement("li");
+            li.setAttribute("dir", "auto");
+            li.textContent = point;
+            pointsListEl.appendChild(li);
+          });
+        }
+        if (emptyEl) emptyEl.hidden = true;
+        if (contentEl) contentEl.hidden = false;
+
+        widget.dataset.hasSummary = "true";
+        triggerBtn.textContent = "Regenerate Summary";
+
+        if (metaEl) {
+          const ts = payload.updated_at ? `Updated ${payload.updated_at}` : "Updated just now";
+          metaEl.textContent = payload.cached ? `${ts} (saved)` : ts;
+          metaEl.hidden = false;
+        }
+        showToast(payload.cached ? "Loaded saved ticket summary" : "Ticket summary updated");
+      } catch {
+        if (errorEl) {
+          errorEl.textContent =
+            "Network error while reaching Deskora. Please check your connection and try again.";
+          errorEl.hidden = false;
+        }
+      } finally {
+        if (loadingEl) loadingEl.hidden = true;
+        triggerBtn.disabled = false;
+      }
+    });
+  });
 });
